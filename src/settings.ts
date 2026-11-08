@@ -76,6 +76,10 @@ export function parseSettings(raw: unknown): ParsedSettings {
   if (!isRecord(raw)) {
     return { settings: defaultSettings(), warnings: ['settings are not a JSON object; using defaults'] };
   }
+  // An item without an entry is off, so `{}` would otherwise draw an empty line.
+  if (Object.keys(raw).length === 0) {
+    return { settings: defaultSettings(), warnings: ['settings are empty; using defaults'] };
+  }
   const warnings: string[] = [];
   const settings: Settings = { ...raw, statusline_order: ITEMS.map((item) => item.key) };
 

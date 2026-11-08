@@ -20,6 +20,27 @@ test('default settings reproduce the current agy line-up', () => {
   assert.equal(s.statusline_order.length, 24);
 });
 
+test('an empty settings object falls back to the defaults instead of hiding every item', () => {
+  const parsed = parseSettings({});
+  assert.deepEqual(parsed.settings, defaultSettings());
+  assert.equal(parsed.warnings.length, 1);
+  assert.match(parsed.warnings[0], /empty/);
+});
+
+test('a settings file containing {} is read as the defaults', () => {
+  const dir = tmp();
+  const file = path.join(dir, 'settings.json');
+  writeFileSync(file, '{}');
+  const loaded = loadSettings({ AGY_STATUSLINE_SETTINGS: file }, dir);
+  assert.deepEqual(enabledItems(loaded.settings), enabledItems(defaultSettings()));
+  assert.equal(loaded.broken, null);
+});
+
+test('a settings object with any key is not treated as empty', () => {
+  const parsed = parseSettings({ wrap: { mode: 'agy' } });
+  assert.deepEqual(enabledItems(parsed.settings), []);
+});
+
 test('an item renders only when enabled === true', () => {
   const s = parseSettings({ statusline_order: ['cwd', 'model', 'email'], cwd: { enabled: true }, model: { enabled: 'yes' } }).settings;
   assert.deepEqual(enabledItems(s), ['cwd']);
