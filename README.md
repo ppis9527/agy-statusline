@@ -231,6 +231,12 @@ Optional: put the settings CLI on your `PATH` so you can type `agy-statusline li
 ln -sfn "$PWD/dist/index.js" ~/.local/bin/agy-statusline   # ~/.local/bin must be on PATH
 ```
 
+Optional: a `/agy-statusline` slash command inside agy (for example `/agy-statusline on cost`). It is a skill that runs the CLI for you, kept in this repo and linked into agy's skills directory:
+
+```bash
+ln -sfn "$PWD/skills/agy-statusline" ~/.gemini/skills/agy-statusline
+```
+
 Rollback: set `command` back to the previous script. Both can be installed side by side. `dist/` is gitignored, so run `npm run build` on every machine.
 
 ## Development
