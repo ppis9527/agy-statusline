@@ -6,6 +6,7 @@ import { stripAnsi } from '../dist/render/width.js';
 import { defaultSettings, parseSettings, setEnabled, setColor, setWrapMode } from '../dist/settings.js';
 
 const env = { HOME: '/home/u' };
+const agy = (settings) => setWrapMode(settings, 'agy');
 const plain = (payload, settings = defaultSettings(), e = env) =>
   stripAnsi(renderStatusline(normalize(payload, e), settings)).replace(/\n$/, '').split('\n');
 
@@ -26,12 +27,36 @@ const BASE = {
   terminal_width: 300,
 };
 
-test('default render keeps the agy look: framed line plus quota line', () => {
-  assert.deepEqual(plain(BASE), [
+test('wrap agy: keeps the agy look: framed line plus quota line', () => {
+  assert.deepEqual(plain(BASE, agy(defaultSettings())), [
     '╭─ \u{F1362} WORKING | proj | git:main* | Tasks: 2 | Subagents: 0 | Ver: 1.5.3 | 3.8 Flash (High) | '
       + 'Context: ▰▱▱▱▱▱▱▱▱▱ 12.3% | Art: 1 | Cache: 90% | Sandbox: ON',
     '╰─ Usage ▰▰▰▰▰ 100%',
   ]);
+});
+
+test('wrap auto: wide terminal fits items and quota on a single unframed line', () => {
+  const lines = plain(BASE);
+  assert.equal(lines.length, 1);
+  assert.ok(!lines[0].startsWith('╭'));
+  assert.ok(lines[0].includes('Sandbox: ON | Usage ▰▰▰▰▰ 100%'));
+});
+
+test('wrap auto: quota flows into the second line with | separator instead of forcing line 3', () => {
+  const p = {
+    ...BASE,
+    terminal_width: 100,
+    quota: {
+      '3p-5h': { remaining_fraction: 0.7 },
+      '3p-weekly': { remaining_fraction: 0.66 },
+    },
+  };
+  const lines = plain(p);
+  // Items wrap, but second line has enough room for quota so it fits in 2 lines, not 3.
+  assert.equal(lines.length, 2);
+  assert.ok(lines[0].startsWith('╭─ '));
+  assert.ok(lines[1].startsWith('╰─ '));
+  assert.ok(lines[1].includes('Cache: 90% | Sandbox: ON | 3p5h ▰▰▰▰▱ 70%  3pwk ▰▰▰▱▱ 66%'));
 });
 
 test('state glyphs and labels', () => {
@@ -113,8 +138,6 @@ test('dirty vcs uses the vcs_dirty color', () => {
   assert.equal(renderStatusline(normalize({ vcs: { type: 'git', branch: 'm' } }, env), s), '\x1b[32mgit:m\x1b[0m\n');
 });
 
-const agy = (settings) => setWrapMode(settings, 'agy');
-
 test('wrap agy: long lines wrap before the model, with and without the quota line', () => {
   const narrow = { ...BASE, terminal_width: 60 };
   const withQuota = plain(narrow, agy(defaultSettings()));
@@ -154,11 +177,12 @@ import { visibleWidth } from '../dist/render/width.js';
 const widths = (lines) => lines.map((l) => visibleWidth(l));
 const prefixes = (lines) => lines.map((l) => l.slice(0, 2));
 
-test('wrap auto: a line that fits stays unframed; with quota it is framed in two lines', () => {
+test('wrap auto: a line that fits stays unframed; when wrapping it is framed', () => {
   const noQuota = plain(BASE, setEnabled(defaultSettings(), 'usage', false));
   assert.equal(noQuota.length, 1);
   assert.ok(!noQuota[0].startsWith('╭'));
-  assert.deepEqual(prefixes(plain(BASE)), ['╭─', '╰─']);
+  const wrapped = plain({ ...BASE, terminal_width: 100 });
+  assert.deepEqual(prefixes(wrapped), ['╭─', '╰─']);
 });
 
 test('wrap auto: every line fits the terminal and the frame is ╭─ ├─ ╰─', () => {
@@ -219,4 +243,12 @@ test('cost item: hidden until a cost is known, then label plus value', () => {
   v.cost = 0.0196;
   assert.equal(stripAnsi(renderStatusline(v, s)), 'Cost: ~$0.0196\n');
   assert.equal(renderStatusline(v, setColor(s, 'cost', 'RED')), '\x1b[97mCost:\x1b[0m \x1b[31m~$0.0196\x1b[0m\n');
+});
+
+test('wrap auto: cols <= 0 or NaN falls back gracefully instead of discarding output', () => {
+  for (const badCols of [0, -10, NaN, undefined]) {
+    const lines = plain({ ...BASE, terminal_width: badCols });
+    assert.ok(lines.length >= 1);
+    assert.ok(lines[0].length > 0);
+  }
 });

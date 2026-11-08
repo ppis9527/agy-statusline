@@ -10,23 +10,38 @@ const PREFIX_WIDTH = 3; // "╭─ "
 
 const join = (items: string[]): string => items.join(SEPARATOR);
 
-/** Greedy line packing: parts joined by `separator` onto lines no wider than `width`; oversize parts are truncated. */
-function pack(parts: string[], separator: string, width: number): string[] {
+/**
+ * Greedy line packing for wrap auto:
+ * Items are joined by SEPARATOR. Quota bars are joined by QUOTA_SEPARATOR.
+ * When quota follows items on the same line, they are separated by SEPARATOR.
+ */
+function packAuto(items: string[], quota: string[] | null, width: number): string[] {
   const lines: string[] = [];
   let current = '';
-  for (const part of parts) {
-    const fitted = visibleWidth(part) > width ? truncateToWidth(part, width) : part;
+  let lastKind: 'item' | 'quota' | null = null;
+
+  const pushToken = (token: string, kind: 'item' | 'quota') => {
+    if (!token) return;
+    const fitted = visibleWidth(token) > width ? truncateToWidth(token, width) : token;
     if (current === '') {
       current = fitted;
-      continue;
+      lastKind = kind;
+      return;
     }
-    const candidate = `${current}${separator}${fitted}`;
-    if (visibleWidth(candidate) <= width) current = candidate;
-    else {
+    const sep = (kind === 'quota' && lastKind === 'quota') ? QUOTA_SEPARATOR : SEPARATOR;
+    const candidate = `${current}${sep}${fitted}`;
+    if (visibleWidth(candidate) <= width) {
+      current = candidate;
+      lastKind = kind;
+    } else {
       lines.push(current);
       current = fitted;
+      lastKind = kind;
     }
-  }
+  };
+
+  for (const item of items) pushToken(item, 'item');
+  if (quota !== null) for (const q of quota) pushToken(q, 'quota');
   if (current !== '') lines.push(current);
   return lines;
 }
@@ -40,16 +55,11 @@ function frame(lines: string[]): string[] {
 
 /** Like cc-statusline: wrap at the separators so every line fits the terminal. */
 function layoutAuto(items: string[], quota: string[] | null, cols: number): string[] {
-  if (quota === null && visibleWidth(join(items)) <= cols) return [join(items)];
-  if (items.length === 0 && quota !== null) {
-    const whole = quota.join(QUOTA_SEPARATOR);
-    if (visibleWidth(whole) <= cols) return [whole]; // one line is not framed
-  }
-  const width = Math.max(1, cols - PREFIX_WIDTH);
-  return frame([
-    ...pack(items, SEPARATOR, width),
-    ...(quota === null ? [] : pack(quota, QUOTA_SEPARATOR, width)),
-  ]);
+  const safeCols = Math.max(1, Number.isFinite(cols) && cols > 0 ? cols : 80);
+  const single = packAuto(items, quota, safeCols);
+  if (single.length <= 1) return single;
+  const width = Math.max(1, safeCols - PREFIX_WIDTH);
+  return frame(packAuto(items, quota, width));
 }
 
 /** agy's original layout: one split before the model, nothing wraps further. */
