@@ -1,0 +1,158 @@
+import { existsSync } from 'node:fs';
+import { COLOR_NAMES } from './render/colors.js';
+import { renderStatusline } from './render/index.js';
+import { normalize, type AgyPayload } from './payload.js';
+import {
+  ITEMS, SettingsError, VCS_DIRTY, WRAP_MODES, defaultSettings, enabledItems, getWrapMode, itemColor, itemSpec,
+  loadSettings, ownPath, resolveSettingsPath, saveSettings, setColor, setEnabled, setOrder, setWrapMode, toggleEnabled,
+  type Settings,
+} from './settings.js';
+
+export interface CliContext {
+  env: NodeJS.ProcessEnv;
+  home: string;
+  out: (text: string) => void;
+  err: (text: string) => void;
+  /** Terminal width for `preview`. */
+  columns: number;
+}
+
+const USAGE = `agy-statusline: a configurable status line for the Antigravity (agy) CLI
+
+Render mode (what agy runs): pipe the statusline JSON to "agy-statusline".
+
+Commands:
+  list                     Show every item: position, on/off, color
+  on <item...>             Turn items on
+  off <item...>            Turn items off
+  toggle <item...>         Flip items
+  color <item> <COLOR>     Set an item's color (a name from "colors", or 0-255)
+  order <item...>          Move the named items to the front, in this order
+  wrap [auto|agy]          Show or set wrapping: auto fits the terminal width like cc-statusline
+                           (default); agy is agy's original single split before the model
+  reset                    Restore the default items and order
+  preview                  Render a sample with the current settings
+  colors                   List color names
+  path                     Show which settings file is read and written
+  help                     This text
+
+Settings are read from $AGY_STATUSLINE_SETTINGS, else ~/.config/agy-statusline/settings.json,
+else agy's older statusline_settings.json. Changes are written to the first two only.
+`;
+
+const SAMPLE: AgyPayload = {
+  cwd: '/home/user/projects/demo',
+  agent_state: 'working',
+  model: { display_name: 'Gemini 3.8 Flash (High)' },
+  version: '1.5.3',
+  email: 'user@example.com',
+  plan_tier: 'Pro',
+  session_id: 'sess-1234',
+  context_window: {
+    used_percentage: 42.5,
+    total_input_tokens: 85000,
+    current_usage: { input_tokens: 1200, cache_creation_input_tokens: 0, cache_read_input_tokens: 80000 },
+  },
+  vcs: { type: 'git', branch: 'main', dirty: true },
+  task_count: 2,
+  artifact_count: 1,
+  subagent_count: 1,
+  sandbox: { enabled: true },
+  quota: {
+    '3p-5h': { remaining_fraction: 0.7 },
+    '3p-weekly': { remaining_fraction: 0.66 },
+    'gemini-5h': { remaining_fraction: 0.95 },
+    'gemini-weekly': { remaining_fraction: 0.35 },
+    'gemini-argon-wtu-weekly': { remaining_fraction: 0.15 },
+  },
+};
+
+const row = (cells: string[], widths: number[]): string =>
+  cells.map((cell, i) => cell.padEnd(widths[i])).join('  ').trimEnd();
+
+function list(settings: Settings): string {
+  const order = settings.statusline_order;
+  const enabled = new Set(enabledItems(settings));
+  const keys = [...order.filter((key) => itemSpec(key) && key !== VCS_DIRTY.key), ...ITEMS.map((i) => i.key).filter((key) => !order.includes(key))];
+  const lines = keys.map((key, index) => {
+    const spec = itemSpec(key);
+    const position = order.includes(key) ? String(index + 1) : '-';
+    return [position, key, enabled.has(key) ? 'on' : 'off', spec?.fixedColor ? 'fixed' : itemColor(settings, key)];
+  });
+  lines.push(['', VCS_DIRTY.key, '', `${itemColor(settings, VCS_DIRTY.key)}  (color of "vcs" when the tree is dirty)`]);
+  const widths = [2, 26, 3, 0];
+  const table = [row(['#', 'item', 'on', 'color'], widths), ...lines.map((cells) => row(cells, widths))].join('\n');
+  return `${table}\n\nwrap: ${getWrapMode(settings)}\n`;
+}
+
+type Edit = (settings: Settings, args: string[]) => Settings;
+
+const EDITS: Record<string, { min: number; max: number; usage: string; apply: Edit }> = {
+  on: { min: 1, max: Infinity, usage: 'on <item...>', apply: (s, a) => a.reduce((acc, key) => setEnabled(acc, key, true), s) },
+  off: { min: 1, max: Infinity, usage: 'off <item...>', apply: (s, a) => a.reduce((acc, key) => setEnabled(acc, key, false), s) },
+  toggle: { min: 1, max: Infinity, usage: 'toggle <item...>', apply: (s, a) => a.reduce((acc, key) => toggleEnabled(acc, key), s) },
+  color: { min: 2, max: 2, usage: 'color <item> <COLOR>', apply: (s, a) => setColor(s, a[0], a[1]) },
+  order: { min: 1, max: Infinity, usage: 'order <item...>', apply: (s, a) => setOrder(s, a) },
+  wrap: { min: 1, max: 1, usage: `wrap [${WRAP_MODES.join('|')}]`, apply: (s, a) => setWrapMode(s, a[0]) },
+  reset: { min: 0, max: 0, usage: 'reset', apply: () => defaultSettings() },
+};
+
+/** Runs one CLI command and returns the process exit code. */
+export function runCli(args: string[], ctx: CliContext): number {
+  const [command = 'list', ...rest] = args;
+  const loaded = loadSettings(ctx.env, ctx.home);
+
+  if (command === 'wrap' && rest.length === 0) {
+    ctx.out(`wrap: ${getWrapMode(loaded.settings)}  (${WRAP_MODES.join(' | ')})\n`);
+    return 0;
+  }
+
+  const edit = EDITS[command];
+  if (edit) {
+    if (rest.length < edit.min || rest.length > edit.max) {
+      ctx.err(`usage: agy-statusline ${edit.usage}\n`);
+      return 2;
+    }
+    try {
+      const next = edit.apply(loaded.settings, rest);
+      const target = saveSettings(next, ctx.env, ctx.home);
+      ctx.out(`${list(next)}\nSaved to ${target}\n`);
+      return 0;
+    } catch (error) {
+      if (!(error instanceof SettingsError)) throw error;
+      ctx.err(`error: ${error.message}\n`);
+      return 1;
+    }
+  }
+
+  switch (command) {
+    case 'list': {
+      const where = loaded.source === 'none' ? `${loaded.path} (not created yet; defaults)` : `${loaded.path} (${loaded.source})`;
+      ctx.out(`Settings: ${where}\n\n${list(loaded.settings)}`);
+      for (const warning of loaded.warnings) ctx.out(`warning: ${warning}\n`);
+      return 0;
+    }
+    case 'colors':
+      ctx.out(`${COLOR_NAMES.join('\n')}\nor a number 0-255 (256-color palette)\n`);
+      return 0;
+    case 'path': {
+      const location = resolveSettingsPath(ctx.env, ctx.home);
+      const writes = ctx.env.AGY_STATUSLINE_SETTINGS || ownPath(ctx.env, ctx.home);
+      ctx.out(`read:  ${location.path}${existsSync(location.path) ? '' : ' (missing)'} [${location.source}]\nwrite: ${writes}\n`);
+      return 0;
+    }
+    case 'preview': {
+      const view = normalize({ ...SAMPLE, terminal_width: ctx.columns }, { HOME: ctx.home });
+      ctx.out(renderStatusline(view, loaded.settings));
+      return 0;
+    }
+    case 'help':
+    case '--help':
+    case '-h':
+      ctx.out(USAGE);
+      return 0;
+    default:
+      ctx.err(`unknown command "${command}"\n\n${USAGE}`);
+      return 2;
+  }
+}

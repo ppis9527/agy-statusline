@@ -1,0 +1,21 @@
+{
+  "name": "agy-statusline",
+  "version": "0.1.0",
+  "description": "Configurable status line for the Antigravity (agy) CLI",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": { "agy-statusline": "dist/index.js" },
+  "files": ["dist/", "src/", "scripts/"],
+  "scripts": {
+    "build": "node scripts/clean-dist.mjs && tsc",
+    "test": "npm run build && node --test"
+  },
+  "keywords": ["agy", "antigravity", "statusline"],
+  "author": "YJ",
+  "license": "MIT",
+  "engines": { "node": ">=18.0.0" },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "typescript": "^7.0.2"
+  }
+}
