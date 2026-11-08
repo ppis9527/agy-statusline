@@ -242,6 +242,6 @@ Rollback: set `command` back to the previous script. Both can be installed side 
 
 ## Development
 
-`npm test` builds and runs everything. `tests/parity.test.js` runs fixtures through `~/projects/tmux-statusline/statusline.sh` (override with `AGY_BASH_STATUSLINE`) with an empty `HOME`, because that old script still launches a deprecated token monitor from `$HOME`; it is skipped when the script or `jq` is missing.
+`npm test` builds and runs everything. `tests/parity.test.js` runs fixtures through the frozen `tests/fixtures/legacy-statusline.sh` (override with `AGY_BASH_STATUSLINE`) with an empty `HOME`, because that old script still launches a deprecated token monitor from `$HOME`; it is skipped when the script or `jq` is missing.
 
 The payload shape is not documented by agy. `src/payload.ts` follows the fields the old `statusline.sh` read; add new fields there.

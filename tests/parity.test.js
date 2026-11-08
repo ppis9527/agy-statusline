@@ -13,13 +13,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir, homedir } from 'node:os';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const entry = fileURLToPath(new URL('../dist/index.js', import.meta.url));
 const bash = process.env.AGY_BASH_STATUSLINE
-  ?? path.join(homedir(), 'projects', 'tmux-statusline', 'statusline.sh');
+  ?? fileURLToPath(new URL('./fixtures/legacy-statusline.sh', import.meta.url));
 const have = existsSync(bash) && spawnSync('jq', ['--version']).status === 0;
 const skip = have ? false : 'agy statusline.sh or jq not available';
 
