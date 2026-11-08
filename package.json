@@ -7,7 +7,7 @@
   "bin": { "agy-statusline": "dist/index.js" },
   "files": ["dist/", "src/", "scripts/"],
   "scripts": {
-    "build": "node scripts/clean-dist.mjs && tsc",
+    "build": "node scripts/clean-dist.mjs && tsc && node scripts/make-executable.mjs",
     "test": "npm run build && node --test"
   },
   "keywords": ["agy", "antigravity", "statusline"],

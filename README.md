@@ -225,6 +225,12 @@ Point agy at it, either inside agy or in `~/.gemini/antigravity-cli/settings.jso
 "statusLine": { "type": "command", "command": "node /absolute/path/to/agy-statusline/dist/index.js", "enabled": true }
 ```
 
+Optional: put the settings CLI on your `PATH` so you can type `agy-statusline list` instead of the full `node .../dist/index.js list`. `npm run build` marks `dist/index.js` executable, and the symlink keeps working across rebuilds:
+
+```bash
+ln -sfn "$PWD/dist/index.js" ~/.local/bin/agy-statusline   # ~/.local/bin must be on PATH
+```
+
 Rollback: set `command` back to the previous script. Both can be installed side by side. `dist/` is gitignored, so run `npm run build` on every machine.
 
 ## Development
