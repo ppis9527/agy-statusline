@@ -99,3 +99,10 @@ test('advance: output is never less than the latest call produced (counter reset
   const next = advance(first, usage({ input: 1000, callOutput: 120, totalOutput: 120 }), flash, 2);
   assert.ok(Math.abs(next.total - first.total - (1000 * 0.75 + 120 * 3.75) / 1e6) < 1e-12);
 });
+
+test('advance: the same call re-reported with a higher output counter charges only the extra output', () => {
+  const first = advance(null, usage({ input: 12440, callOutput: 66, totalOutput: 66 }), flash, 1);
+  const next = advance(first, usage({ input: 12440, callOutput: 66, totalOutput: 80 }), flash, 2);
+  assert.ok(Math.abs(next.total - first.total - (14 * 3.75) / 1e6) < 1e-12, 'no input charged again');
+  assert.equal(next.lastOutput, 80);
+});

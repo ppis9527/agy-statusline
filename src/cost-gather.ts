@@ -37,7 +37,9 @@ export function gatherCost(view: View, settings: Settings, env: NodeJS.ProcessEn
       if (before === null) pruneOld(dir, KEEP_MS, now);
       writeEntry(dir, view.conversationId, after);
     } catch {
-      // a read-only home must not break the status line; the estimate just stops accumulating
+      // A read-only home must not break the status line. Without the ledger the total would
+      // restart at "first sight" on every render, so show nothing rather than a wrong amount.
+      return null;
     }
   }
   return price ? after.total : null;

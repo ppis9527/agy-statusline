@@ -72,6 +72,8 @@ const SAMPLE: AgyPayload = {
   },
 };
 
+const warningLines = (warnings: string[]): string => warnings.map((w) => `warning: ${clean(w)}\n`).join('');
+
 const row = (cells: string[], widths: number[]): string =>
   cells.map((cell, i) => cell.padEnd(widths[i])).join('  ').trimEnd();
 
@@ -117,7 +119,7 @@ function priceTable(settings: Settings): string {
 // Number('') is 0 and Number('1e3') is 1000; a price is a plain decimal or it is rejected.
 const parseNumber = (text: string): number => (/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) ? Number(text) : Number.NaN);
 
-function runPrice(args: string[], settings: Settings, ctx: CliContext): number {
+function runPrice(args: string[], settings: Settings, warnings: string[], ctx: CliContext): number {
   const [action, ...rest] = args;
   if (action === undefined) {
     ctx.out(priceTable(settings));
@@ -138,7 +140,7 @@ function runPrice(args: string[], settings: Settings, ctx: CliContext): number {
       : action === 'remove' ? removePrice(settings, rest[0])
         : resetPrices(settings);
     const target = saveSettings(next, ctx.env, ctx.home);
-    ctx.out(`${priceTable(next)}\nSaved to ${clean(target)}\n`);
+    ctx.out(`${priceTable(next)}\nSaved to ${clean(target)}\n${warningLines(warnings)}`);
     return 0;
   } catch (error) {
     if (!(error instanceof SettingsError)) throw error;
@@ -168,7 +170,7 @@ export function runCli(args: string[], base: CliContext): number {
     return 1;
   }
 
-  if (command === 'price') return runPrice(rest, loaded.settings, ctx);
+  if (command === 'price') return runPrice(rest, loaded.settings, loaded.warnings, ctx);
 
   const edit = Object.hasOwn(EDITS, command) ? EDITS[command] : undefined;
   if (edit) {
@@ -179,7 +181,7 @@ export function runCli(args: string[], base: CliContext): number {
     try {
       const next = edit.apply(loaded.settings, rest);
       const target = saveSettings(next, ctx.env, ctx.home);
-      ctx.out(`${list(next)}\nSaved to ${clean(target)}\n`);
+      ctx.out(`${list(next)}\nSaved to ${clean(target)}\n${warningLines(loaded.warnings)}`);
       return 0;
     } catch (error) {
       if (!(error instanceof SettingsError)) throw error;

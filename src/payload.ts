@@ -147,7 +147,7 @@ export function normalize(raw: AgyPayload, env: NodeJS.ProcessEnv): View {
     pendingInput: num(raw.pending_input_count, 0),
     tasks: count(raw.task_count, raw.background_tasks),
     confirmationPending: raw.tool_confirmation_pending === true,
-    cols: width > 0 ? Math.floor(width) : 80,
+    cols: Math.floor(width) > 0 ? Math.floor(width) : 80,
     home: env.HOME ?? '',
   };
 }

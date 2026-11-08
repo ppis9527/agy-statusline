@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { Entry } from './cost.js';
 import { writeFileAtomic } from './utils/atomic.js';
@@ -45,7 +45,8 @@ export function pruneOld(dir: string, maxAgeMs: number, now: number): void {
       if (!name.endsWith('.json') || !isSafeId(name.slice(0, -'.json'.length))) continue;
       const file = path.join(dir, name);
       try {
-        if (now - statSync(file).mtimeMs <= maxAgeMs) continue;
+        const info = lstatSync(file); // the entry itself: a symlink or FIFO is never read
+        if (!info.isFile() || now - info.mtimeMs <= maxAgeMs) continue;
         if (isEntry(JSON.parse(readFileSync(file, 'utf8')))) rmSync(file, { force: true });
       } catch {
         // unreadable or not JSON: not ours to delete

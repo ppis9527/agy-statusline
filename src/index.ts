@@ -19,6 +19,8 @@ async function render(): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  // agy (or `| head`) may close the pipe before we finish writing; that is not an error here.
+  process.stdout.on('error', () => {});
   const args = process.argv.slice(2);
   if (args.length > 0 || process.stdin.isTTY) {
     process.exitCode = runCli(args, {

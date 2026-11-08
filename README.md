@@ -82,7 +82,7 @@ Steps for each render:
 
 1. Skip the estimate (show nothing) if there is no `conversation_id` yet, no `current_usage` yet (no call has finished), or no price row matches the model.
 2. Pick the price: the first row whose `match` is part of the model name (`model.id`, else `display_name`), case-insensitive.
-3. Identify the call by `total_output_tokens | input | call output | cache_read | cache_write`. If it equals the last counted call, do nothing. agy sends the same numbers again for its `working` and `idle` states, and this is what keeps them from being charged twice.
+3. Identify the call by its own numbers: `input | call output | cache_read | cache_write`. If the payload is identical to the last counted one, do nothing: agy sends the same numbers again for its `working` and `idle` states. If only the output counter differs, the call was already charged; just the extra output (if the counter rose) is added, never its input again.
 4. Otherwise add the call cost above to the total and save it, with the new output counter and call identity, to the conversation's ledger file.
 
 The first time the status line sees a conversation (for example after `--continue`) it starts from zero: it counts all output so far (the counter is cumulative) but only the current call's input.
@@ -94,7 +94,7 @@ Measured in a real agy 1.5.3 session on Gemini 3.8 Flash (prices 0.75 input, 3.7
 | Turn | Latest call input | Output counter | Output added | Call cost | Total shown |
 |---|---|---|---|---|---|
 | 1 | 12,440 | 66 | 66 | 12,440×0.75 + 66×3.75 = 9,577.5 µ$ | ~$0.0096 |
-| 2 | 12,640 | 90 | 24 | 12,640×0.75 + 24×3.75 = 9,570 µ$ | ~$0.0192 |
+| 2 | 12,640 | 90 | 24 | 12,640×0.75 + 24×3.75 = 9,570 µ$ | ~$0.0191 |
 | 3 | 12,733 | 111 | 21 | 12,733×0.75 + 21×3.75 = 9,628.5 µ$ | ~$0.0288 |
 
 If the status line first sees this conversation at turn 3, it shows ~$0.0100 (12,733×0.75 + 111×3.75): the output of turns 1 and 2 is counted, their input is not.
@@ -110,7 +110,7 @@ USD per 1M tokens, in the order *input, cache write, cache read, output*. Built-
 | `sonnet` | 2 | 2.5 | 0.2 | 10 | Anthropic's published Sonnet 5.5 API price; cache write is 1.25× input |
 | `opus` | 4 | 5 | 0.2 | 20 | Anthropic's published Opus 5.5 API price; cache write is 1.25× input |
 
-The `sonnet` and `opus` rows are a starting point: Claude models inside agy may be billed at different rates or be an older version (Opus 4.x is 5 / 25). Check them against your bill. Prices must be plain decimals (`0.075`, `.5`): an empty or non-numeric argument is rejected instead of becoming 0. Manage prices with `agy-statusline price`, `price set <match> <input> <cache_write> <cache_read> <output>`, `price remove <match>` and `price reset`. They are stored in the settings file as `"pricing": {"models": [...]}`.
+The `sonnet` and `opus` rows are a starting point: Claude models inside agy may be billed at different rates or be an older version (Opus 4.x is 5 / 25). Check them against your bill. Prices must be plain decimals (`0.075`, `.5`): an empty or non-numeric argument is rejected instead of becoming 0. If the stored price list cannot be read, `price set` and `price remove` refuse to run rather than replace it with the defaults; `price reset` replaces it. Manage prices with `agy-statusline price`, `price set <match> <input> <cache_write> <cache_read> <output>`, `price remove <match>` and `price reset`. They are stored in the settings file as `"pricing": {"models": [...]}`.
 
 #### Ledger
 
@@ -119,6 +119,7 @@ One file per conversation: `~/.config/agy-statusline/cost/<conversation_id>.json
 #### Limits
 
 - **Input can be undercounted.** agy reports input only for the latest call. When one turn makes several model calls (for example with tools) and the status line is not rendered after each of them, the input of the unrendered calls is missed. Output is exact. This has been reasoned from the payload, not measured with a tool-using turn.
+- **A ledger that cannot be written** (read-only home, bad `AGY_STATUSLINE_STATE_DIR`) makes the cost item show nothing; without it the total would restart on every render.
 - **Concurrent renders of one conversation** can lose an update: two renders that read the ledger at the same moment each add their own call, and the later write wins, so one call's input is missed. There is no lock; the error is at most one call's input and the estimate is approximate anyway.
 - **After `/compact`** the output counter may restart. When the counter drops and the latest call's numbers are unchanged, the call is not charged again, and a call is always charged at least the output it produced itself; this is a guard written from the payload, not confirmed against a real `/compact`.
 - **Cache discounts are not applied for Gemini.** agy reported `cache_read_input_tokens` and `cache_creation_input_tokens` as `0` for Gemini Flash over several turns, so every input token is priced at the full input rate. If Google discounts cached tokens without reporting them, the estimate is an upper bound.
@@ -163,6 +164,12 @@ Duplicate entries in `statusline_order` are ignored. If the settings file exists
 
 Read order: `$AGY_STATUSLINE_SETTINGS`, `~/.config/agy-statusline/settings.json` (or `$XDG_CONFIG_HOME/...`), then agy's older `~/.gemini/antigravity-cli/statusline_settings.json` and `~/.gemini/agy/cli/statusline_settings.json`.
 Write target: `$AGY_STATUSLINE_SETTINGS` or the `~/.config` file, never the older files. Writes keep the permissions of the file they replace (a new file is `0600`), and a symlink, even one whose target does not exist yet, is followed rather than replaced. The first change you make copies the older settings into the new file. Writes are atomic: a randomly named temp file created exclusively, then a rename, so a file or symlink planted at a guessed name is never written through.
+
+## Security notes
+
+- Every string from the payload (cwd, branch, model, email, ids) and every name or path echoed by the CLI is stripped of terminal control sequences and bidi overrides before it is printed.
+- The conversation id becomes a file name, so only `[A-Za-z0-9_-]` ids are accepted. Temp files are random and exclusive, files keep their permissions, and files that are not regular files (FIFOs) are never read.
+- **Git.** With the `vcs` item on, the status line runs `git status` in the workspace directory (agy's payload carries no branch, so normally on every render). `core.fsmonitor` is disabled, but git can still run repository-configured `clean` / `smudge` filters (`filter.<name>.clean` plus a `.gitattributes` entry) when it compares files whose stat data is stale. This is the same exposure as a shell prompt that shows git status, and as the old bash script. If you open repositories you do not trust, turn it off: `agy-statusline off vcs`.
 
 ## Code Structure
 

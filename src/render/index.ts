@@ -41,6 +41,10 @@ function frame(lines: string[]): string[] {
 /** Like cc-statusline: wrap at the separators so every line fits the terminal. */
 function layoutAuto(items: string[], quota: string[] | null, cols: number): string[] {
   if (quota === null && visibleWidth(join(items)) <= cols) return [join(items)];
+  if (items.length === 0 && quota !== null) {
+    const whole = quota.join(QUOTA_SEPARATOR);
+    if (visibleWidth(whole) <= cols) return [whole]; // one line is not framed
+  }
   const width = Math.max(1, cols - PREFIX_WIDTH);
   return frame([
     ...pack(items, SEPARATOR, width),

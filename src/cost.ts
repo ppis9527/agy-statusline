@@ -64,7 +64,7 @@ export interface Usage {
  * Adds the latest call to a conversation's running total. Output comes from the cumulative
  * counter, so calls between two renders are not lost; input only exists for the latest call,
  * so earlier calls that were never rendered are not counted. Returns `entry` itself when the
- * payload was already counted.
+ * payload was already counted. A call is identified by its own numbers, never by the counter.
  */
 export function advance(entry: Entry | null, usage: Usage, price: Price, now: number): Entry {
   const call = [usage.input, usage.callOutput, usage.cacheRead, usage.cacheWrite].join('|');
@@ -75,8 +75,12 @@ export function advance(entry: Entry | null, usage: Usage, price: Price, now: nu
   // counted: only move the baseline, or that call would be charged twice. Entries written
   // before `lastUsage` existed carry the same identity inside `lastKey`.
   const lastCall = entry ? entry.lastUsage ?? entry.lastKey.slice(entry.lastKey.indexOf('|') + 1) : null;
-  if (entry && usage.totalOutput < last && lastCall === call) {
-    return { ...entry, lastOutput: usage.totalOutput, lastKey: key, updated: now };
+  if (entry && lastCall === call) {
+    // The same call reported again with a different counter: a lower one means a reset, a
+    // higher one means output from elsewhere (e.g. a sub-agent). Its input was already charged.
+    const extra = Math.max(0, usage.totalOutput - last);
+    const total = entry.total + callCost(price, { input: 0, cacheWrite: 0, cacheRead: 0, output: extra });
+    return { ...entry, total, lastOutput: usage.totalOutput, lastKey: key, lastUsage: call, updated: now };
   }
   // The cumulative counter covers calls that were never rendered, but never less than the
   // latest call produced: a smaller difference means the counter was reset in between.

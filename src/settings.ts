@@ -156,8 +156,17 @@ const withPrices = (settings: Settings, prices: Price[]): Settings => ({
   },
 });
 
+// Editing prices rewrites the whole list; if the stored list cannot be read, that would replace the
+// user's prices with the defaults.
+function requireReadablePrices(settings: Settings): void {
+  if (settings.pricing !== undefined && storedPrices(settings) === null) {
+    throw new SettingsError('"pricing" in the settings file could not be read (see the warning from "agy-statusline list"). Fix it, or run "agy-statusline price reset" to replace it.');
+  }
+}
+
 /** Adds or replaces the price for `match`: [input, cacheWrite, cacheRead, output] per 1M tokens. */
 export function setPrice(settings: Settings, match: string, numbers: number[]): Settings {
+  requireReadablePrices(settings);
   const name = match.trim();
   if (name === '') throw new SettingsError('a price needs a model name to match, e.g. "flash".');
   if (numbers.length !== 4 || !numbers.every((n) => Number.isFinite(n) && n >= 0)) {
@@ -173,6 +182,7 @@ export function setPrice(settings: Settings, match: string, numbers: number[]): 
 }
 
 export function removePrice(settings: Settings, match: string): Settings {
+  requireReadablePrices(settings);
   const prices = getPrices(settings);
   const kept = prices.filter((price) => price.match.toLowerCase() !== match.trim().toLowerCase());
   if (kept.length === prices.length) throw new SettingsError(`no price for "${match}". Run "agy-statusline price" to see them.`);
@@ -311,19 +321,23 @@ export function loadSettings(env: NodeJS.ProcessEnv, home: string): LoadedSettin
   }
 }
 
-/** Follows symlinks, including one whose target does not exist yet, so the link itself is kept. */
+/** Follows symlinks, including chains whose final target does not exist yet, so no link is replaced. */
 function resolveWriteTarget(requested: string): string {
-  try {
-    return realpathSync(requested);
-  } catch {
-    // missing path, or a dangling link
+  let current = requested;
+  for (let hops = 0; hops < 40; hops += 1) {
+    try {
+      return realpathSync(current);
+    } catch {
+      // missing path, or a dangling link: follow it one step
+    }
+    try {
+      if (!lstatSync(current).isSymbolicLink()) return current;
+      current = path.resolve(path.dirname(current), readlinkSync(current));
+    } catch {
+      return current;
+    }
   }
-  try {
-    if (lstatSync(requested).isSymbolicLink()) return path.resolve(path.dirname(requested), readlinkSync(requested));
-  } catch {
-    // not there at all
-  }
-  return requested;
+  throw new SettingsError(`too many levels of symbolic links: ${requested}`);
 }
 
 /**

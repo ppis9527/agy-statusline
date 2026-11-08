@@ -31,6 +31,8 @@ export function readStdin(stream: StdinStream = process.stdin, limits: StdinLimi
       clearTimeout(idleTimer);
       clearTimeout(totalTimer);
       stream.pause();
+      // A paused pipe still keeps the event loop alive until the writer closes it.
+      (stream as { unref?: () => void }).unref?.();
       resolve(value);
     };
     const parse = (): AgyPayload | null => {
