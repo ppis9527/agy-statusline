@@ -512,6 +512,7 @@ join_items() {
   echo -e "$output"
 }
 
+set +u
 full_line=$(join_items "${rendered_items[@]}")
 stripped=$(strip_ansi "$full_line")
 visible_len=${#stripped}
