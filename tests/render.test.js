@@ -29,7 +29,7 @@ const BASE = {
 test('default render keeps the agy look: framed line plus quota line', () => {
   assert.deepEqual(plain(BASE), [
     '╭─ \u{F1362} WORKING | proj | git:main* | Tasks: 2 | Subagents: 0 | Ver: 1.5.3 | 3.8 Flash (High) | '
-      + 'Context: ▰▱▱▱▱▱▱▱▱▱ 12.3% | Art: 1 | cache: 90% | Sandbox: ON',
+      + 'Context: ▰▱▱▱▱▱▱▱▱▱ 12.3% | Art: 1 | Cache: 90% | Sandbox: ON',
     '╰─ Usage ▰▰▰▰▰ 100%',
   ]);
 });
@@ -64,7 +64,7 @@ test('disabled items disappear and enabled optional items appear', () => {
   let s = setEnabled(defaultSettings(), 'cache', false);
   s = setEnabled(setEnabled(s, 'email', true), 'tool_confirmation_pending', true);
   const out = plain({ ...BASE, email: 'a@b.c', tool_confirmation_pending: true }, s).join('\n');
-  assert.ok(!out.includes('cache:'));
+  assert.ok(!out.includes('Cache:'));
   assert.ok(out.includes('a@b.c'));
   assert.ok(out.includes('Confirm: YES'));
 });

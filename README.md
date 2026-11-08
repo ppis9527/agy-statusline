@@ -26,6 +26,7 @@ A configurable status line for the Antigravity (`agy`) CLI. It keeps agy's look 
 4. **Unknown items are skipped.** An enabled key in `statusline_order` that is not an item is not drawn; the bash script drew it as a cyan `[name]`. `list` warns about it.
 5. **`.x5` rounding.** The context percentage is rounded from the exact double. Bash's `printf` parses `99.95` as a long double and prints `99.9`; this tool prints `100.0`. Only values exactly on a `.x5` boundary differ.
 6. **Wrap split without a model (`wrap agy`).** When the line wraps and there is no `model` item, the split is at half of the *drawn* items. The bash script counted empty ones (a missing `vcs`) too.
+7. **Cache label.** The `cache` item reads `Cache:`; the bash script printed `cache:`. The parity tests map it back.
 
 ## Version
 

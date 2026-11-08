@@ -89,7 +89,7 @@ export const RENDERERS: Record<string, Renderer> = {
   },
   tasks: (ctx, key) => label('Tasks:', String(ctx.view.tasks), color(ctx, key)),
   artifacts: (ctx, key) => label('Art:', String(ctx.view.artifacts), color(ctx, key)),
-  cache: (ctx, key) => label('cache:', `${cacheHitPercent(ctx.view)}%`, color(ctx, key)),
+  cache: (ctx, key) => label('Cache:', `${cacheHitPercent(ctx.view)}%`, color(ctx, key)),
   cost: (ctx, key) => ctx.view.cost === null ? null : label('Cost:', formatCost(ctx.view.cost), color(ctx, key)),
   session_id: simple('Session:', (view) => view.sessionId),
   conversation_id: simple('Conv:', (view) => view.conversationId),

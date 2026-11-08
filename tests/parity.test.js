@@ -6,6 +6,9 @@
 // Known, deliberate difference: bash's printf parses "99.95" as a long double (just below
 // 99.95) and prints 99.9; this tool rounds the double (just above) to 100.0. Only values that
 // sit exactly on a .x5 boundary can differ, so the fixtures avoid them.
+//
+// Second deliberate difference: the cache item is labelled "Cache:" here and "cache:" in bash;
+// the comparison maps it back.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync, execFileSync } from 'node:child_process';
@@ -140,7 +143,7 @@ for (const [name, settings, payload] of CASES) {
       env: { PATH: process.env.PATH, HOME: path.dirname(expected.file), AGY_STATUSLINE_SETTINGS: expected.file },
     });
     assert.equal(r.status, 0);
-    assert.equal(r.stdout, expected.out);
+    assert.equal(r.stdout.replaceAll('Cache:', 'cache:'), expected.out);
   });
 }
 
