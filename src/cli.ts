@@ -125,8 +125,8 @@ function runPrice(args: string[], settings: Settings, ctx: CliContext): number {
     reset: 'price reset',
   };
   const expected: Record<string, number> = { set: 5, remove: 1, reset: 0 };
-  if (!(action in expected) || rest.length !== expected[action]) {
-    ctx.err(`usage: agy-statusline ${usage[action] ?? 'price [set|remove|reset]'}\n`);
+  if (!Object.hasOwn(expected, action) || rest.length !== expected[action]) {
+    ctx.err(`usage: agy-statusline ${Object.hasOwn(usage, action) ? usage[action] : 'price [set|remove|reset]'}\n`);
     return 2;
   }
   try {
@@ -153,9 +153,17 @@ export function runCli(args: string[], ctx: CliContext): number {
     return 0;
   }
 
+  // Never rewrite a settings file we could not read: the defaults would replace the user's data.
+  // `reset` is the explicit way to start over.
+  const editing = Object.hasOwn(EDITS, command) || (command === 'price' && rest.length > 0);
+  if (editing && command !== 'reset' && loaded.broken !== null) {
+    ctx.err(`error: cannot edit ${loaded.path}: ${loaded.broken}. Fix the file, or run "agy-statusline reset" to replace it, then try again.\n`);
+    return 1;
+  }
+
   if (command === 'price') return runPrice(rest, loaded.settings, ctx);
 
-  const edit = EDITS[command];
+  const edit = Object.hasOwn(EDITS, command) ? EDITS[command] : undefined;
   if (edit) {
     if (rest.length < edit.min || rest.length > edit.max) {
       ctx.err(`usage: agy-statusline ${edit.usage}\n`);

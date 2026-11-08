@@ -141,3 +141,41 @@ test('preview shows a sample cost when the cost item is on', () => {
   assert.equal(runCli(['preview'], t.ctx), 0);
   assert.match(stripAnsi(t.out.join('')), /Cost: ~\$0\.0196/);
 });
+
+// ---- review fixes: never overwrite a settings file we could not read ----
+import { writeFileSync as writeRaw } from 'node:fs';
+
+function broken(raw) {
+  const t = setup();
+  writeRaw(t.file, raw);
+  return t;
+}
+
+test('editing commands refuse to overwrite an unreadable settings file', () => {
+  for (const raw of ['{"statusline_order":["cwd"],"cwd":{"enabled":true,"color":"RED"}', '[]', 'null']) {
+    for (const args of [['on', 'cost'], ['off', 'cwd'], ['toggle', 'cwd'], ['color', 'cwd', 'RED'], ['order', 'cwd'], ['wrap', 'agy'], ['price', 'set', 'x', '1', '2', '3', '4'], ['price', 'remove', 'flash'], ['price', 'reset']]) {
+      const t = broken(raw);
+      assert.equal(runCli(args, t.ctx), 1, `${args.join(' ')} on ${raw}`);
+      assert.match(t.err.join(''), /cannot edit/);
+      assert.equal(readFileSync(t.file, 'utf8'), raw, 'the file is untouched');
+    }
+  }
+});
+
+test('read-only commands still work on an unreadable file, and reset can repair it', () => {
+  const t = broken('{oops');
+  assert.equal(runCli(['list'], t.ctx), 0);
+  assert.match(t.out.join(''), /warning/);
+  assert.equal(runCli(['wrap'], t.ctx), 0);
+  assert.equal(runCli(['price'], t.ctx), 0);
+  assert.equal(runCli(['reset'], t.ctx), 0);
+  assert.equal(t.saved().cwd.enabled, true);
+});
+
+test('names that exist on Object.prototype are unknown commands, not crashes', () => {
+  for (const name of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+    const t = setup({ statusline_order: ['cwd'], cwd: { enabled: true } });
+    assert.equal(runCli([name], t.ctx), 2, name);
+    assert.equal(runCli(['price', name], t.ctx), 2, `price ${name}`);
+  }
+});

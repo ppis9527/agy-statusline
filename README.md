@@ -119,6 +119,8 @@ One file per conversation: `~/.config/agy-statusline/cost/<conversation_id>.json
 #### Limits
 
 - **Input can be undercounted.** agy reports input only for the latest call. When one turn makes several model calls (for example with tools) and the status line is not rendered after each of them, the input of the unrendered calls is missed. Output is exact. This has been reasoned from the payload, not measured with a tool-using turn.
+- **Concurrent renders of one conversation** can lose an update: two renders that read the ledger at the same moment each add their own call, and the later write wins, so one call's input is missed. There is no lock; the error is at most one call's input and the estimate is approximate anyway.
+- **After `/compact`** the output counter may restart. When the counter drops and the latest call's numbers are unchanged, the call is not charged again; this is a guard written from the payload, not confirmed against a real `/compact`.
 - **Cache discounts are not applied for Gemini.** agy reported `cache_read_input_tokens` and `cache_creation_input_tokens` as `0` for Gemini Flash over several turns, so every input token is priced at the full input rate. If Google discounts cached tokens without reporting them, the estimate is an upper bound.
 - **Cache storage fees** (if any) and any other charges are not included. agy sends no cache expiry time, so there is no cache timer.
 - **A model with no matching price row** shows no cost rather than a wrong one.
@@ -130,6 +132,8 @@ One file per conversation: `~/.config/agy-statusline/cost/<conversation_id>.json
 - `agy`: agy's original layout, one split before the model, no further wrapping.
 
 The mode is stored as `"wrap": {"mode": "auto"}`.
+
+`wrap agy` decides whether the line fits by its width alone, as the bash script does: the 3-cell `╭─ ` prefix is not counted, so a line within 3 cells of the terminal width can still wrap in the terminal when a quota line frames it. `wrap auto` reserves those 3 cells. With a terminal narrower than 4 cells nothing can fit and lines may overflow.
 
 ### Items
 
@@ -155,8 +159,10 @@ The format is the one agy's `statusline_settings.json` already uses:
 
 An item renders only when it is in `statusline_order` **and** has `"enabled": true`.
 
+If the settings file exists but cannot be read (invalid JSON, not an object), the status line renders with the defaults, `list` shows the reason, and every editing command (`on`, `off`, `color`, `order`, `wrap`, `price set`, ...) refuses to run so your data is not overwritten. Fix the file, or run `agy-statusline reset` to replace it.
+
 Read order: `$AGY_STATUSLINE_SETTINGS`, `~/.config/agy-statusline/settings.json` (or `$XDG_CONFIG_HOME/...`), then agy's older `~/.gemini/antigravity-cli/statusline_settings.json` and `~/.gemini/agy/cli/statusline_settings.json`.
-Write target: `$AGY_STATUSLINE_SETTINGS` or the `~/.config` file, never the older files. The first change you make copies the older settings into the new file. Writes are atomic (temp file, then rename).
+Write target: `$AGY_STATUSLINE_SETTINGS` or the `~/.config` file, never the older files. The first change you make copies the older settings into the new file. Writes are atomic: a randomly named temp file created exclusively, then a rename, so a file or symlink planted at a guessed name is never written through.
 
 ## Code Structure
 

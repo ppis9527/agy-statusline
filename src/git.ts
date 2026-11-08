@@ -25,7 +25,8 @@ export function parseStatus(output: string): GitStatus | null {
 
 function gitStatus(cwd: string): Promise<GitStatus | null> {
   return new Promise((resolve) => {
-    execFile('git', ['-C', cwd, 'status', '--porcelain', '-b'], {
+    // core.fsmonitor can name a command; a repository must not get to run one from the status line.
+    execFile('git', ['-c', 'core.fsmonitor=false', '-C', cwd, 'status', '--porcelain', '-b'], {
       timeout: GIT_TIMEOUT_MS,
       maxBuffer: 1024 * 1024,
       encoding: 'utf8',

@@ -163,3 +163,24 @@ test('enabling an item missing from the order inserts it after its nearest catal
   const bare = parseSettings({ statusline_order: ['sandbox'] }).settings;
   assert.deepEqual(setEnabled(bare, 'state', true).statusline_order, ['sandbox', 'state'], 'no predecessor present: appended');
 });
+
+test('loadSettings reports an unreadable file as broken, but lenient field problems are not', () => {
+  const dir = tmp();
+  const file = path.join(dir, 's.json');
+  const load = (raw) => { writeFileSync(file, raw); return loadSettings({ AGY_STATUSLINE_SETTINGS: file }, dir); };
+  assert.ok(load('{oops').broken);
+  assert.ok(load('[]').broken);
+  assert.equal(load('{"statusline_order":["cwd"],"cwd":{"color":"NOPE"}}').broken, null);
+  assert.equal(loadSettings({ AGY_STATUSLINE_SETTINGS: path.join(dir, 'missing.json') }, dir).broken, null);
+});
+
+test('saveSettings never writes through a pre-planted temp-file symlink', () => {
+  const dir = tmp();
+  const victim = path.join(dir, 'victim.txt');
+  const target = path.join(dir, 's.json');
+  writeFileSync(victim, 'precious');
+  symlinkSync(victim, `${target}.tmp.${process.pid}`);
+  saveSettings(defaultSettings(), { AGY_STATUSLINE_SETTINGS: target }, dir);
+  assert.equal(readFileSync(victim, 'utf8'), 'precious');
+  assert.ok(JSON.parse(readFileSync(target, 'utf8')).statusline_order);
+});

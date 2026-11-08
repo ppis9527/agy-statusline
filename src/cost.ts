@@ -45,6 +45,8 @@ export interface Entry {
   lastOutput: number;
   /** Identifies the last counted call, so a repeated payload is not charged again. */
   lastKey: string;
+  /** The latest call's own numbers (no cumulative counter); absent in entries from older versions. */
+  lastUsage?: string;
   updated: number;
 }
 
@@ -65,12 +67,19 @@ export interface Usage {
  * payload was already counted.
  */
 export function advance(entry: Entry | null, usage: Usage, price: Price, now: number): Entry {
-  const key = [usage.totalOutput, usage.input, usage.callOutput, usage.cacheRead, usage.cacheWrite].join('|');
+  const call = [usage.input, usage.callOutput, usage.cacheRead, usage.cacheWrite].join('|');
+  const key = `${usage.totalOutput}|${call}`;
   if (entry && entry.lastKey === key) return entry;
   const last = entry?.lastOutput ?? 0;
-  const output = usage.totalOutput >= last ? usage.totalOutput - last : usage.callOutput;
+  const dropped = usage.totalOutput < last;
+  // The counter went down (history was compacted or reset) but the call is the one already
+  // counted: only move the baseline, or that call would be charged twice.
+  if (entry && dropped && entry.lastUsage === call) {
+    return { ...entry, lastOutput: usage.totalOutput, lastKey: key, updated: now };
+  }
+  const output = dropped ? usage.callOutput : usage.totalOutput - last;
   const cost = callCost(price, { input: usage.input, cacheWrite: usage.cacheWrite, cacheRead: usage.cacheRead, output });
-  return { total: (entry?.total ?? 0) + cost, lastOutput: usage.totalOutput, lastKey: key, updated: now };
+  return { total: (entry?.total ?? 0) + cost, lastOutput: usage.totalOutput, lastKey: key, lastUsage: call, updated: now };
 }
 
 export function formatCost(value: number): string {

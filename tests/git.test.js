@@ -29,3 +29,19 @@ test('resolveVcs fills branch and dirty from git, keeps payload values, ignores 
   assert.deepEqual(await resolveVcs({ type: 'git', branch: 'p', dirty: true }, dir), { type: 'git', branch: 'p', dirty: true });
   assert.deepEqual(await resolveVcs({ type: 'jj', branch: 'b', dirty: true }, dir), { type: 'git', branch: 'b', dirty: true }, 'git overrides the type');
 });
+
+test('resolveVcs does not run a core.fsmonitor command configured by the repository', async () => {
+  const { chmodSync, existsSync } = await import('node:fs');
+  const dir = mkdtempSync(path.join(tmpdir(), 'agy-fsm-'));
+  const marker = path.join(dir, 'ran');
+  const hook = path.join(dir, 'hook.sh');
+  writeFileSync(hook, `#!/bin/sh\ntouch ${marker}\n`);
+  chmodSync(hook, 0o755);
+  const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@e', ...a], { cwd: dir, stdio: 'ignore' });
+  git('init', '-q', '-b', 'main');
+  git('commit', '-q', '--allow-empty', '-m', 'i');
+  git('config', 'core.fsmonitor', hook);
+  const vcs = await resolveVcs({ type: '', branch: '', dirty: false }, dir);
+  assert.equal(vcs.branch, 'main');
+  assert.equal(existsSync(marker), false, 'the repository hook must not run');
+});

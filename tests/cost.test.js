@@ -71,3 +71,18 @@ test('formatCost: more decimals for small amounts', () => {
   assert.equal(formatCost(12.345), '~$12.35');
   assert.equal(formatCost(0), '~$0.0000');
 });
+
+test('advance: a falling counter with the same usage only moves the baseline (e.g. after /compact)', () => {
+  const first = advance(null, usage({ input: 12733, callOutput: 21, totalOutput: 111 }), flash, 1);
+  const rebased = advance(first, usage({ input: 12733, callOutput: 21, totalOutput: 0 }), flash, 2);
+  assert.equal(rebased.total, first.total, 'the last call is not charged again');
+  assert.equal(rebased.lastOutput, 0);
+  const next = advance(rebased, usage({ input: 13000, callOutput: 25, totalOutput: 25 }), flash, 3);
+  assert.ok(Math.abs(next.total - first.total - (13000 * 0.75 + 25 * 3.75) / 1e6) < 1e-12);
+});
+
+test('advance: entries written before lastUsage existed still work', () => {
+  const old = { total: 1, lastOutput: 50, lastKey: 'old', updated: 1 };
+  const next = advance(old, usage({ input: 1000, callOutput: 10, totalOutput: 60 }), flash, 2);
+  assert.ok(Math.abs(next.total - 1 - (1000 * 0.75 + 10 * 3.75) / 1e6) < 1e-12);
+});

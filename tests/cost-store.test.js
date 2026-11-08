@@ -47,3 +47,34 @@ test('pruneOld removes ledgers untouched for more than the limit', () => {
   pruneOld(d, 30 * 86400 * 1000, Date.now());
   assert.deepEqual(readdirSync(d), ['new.json']);
 });
+
+test('pruneOld only deletes files that are ledgers', () => {
+  const d = dir();
+  writeEntry(d, 'ledger', { total: 1, lastOutput: 0, lastKey: '', updated: 1 });
+  writeFileSync(path.join(d, 'settings.json'), '{"keep":"me"}');
+  writeFileSync(path.join(d, 'notes.json'), 'not even json');
+  const longAgo = new Date(Date.now() - 40 * 86400 * 1000);
+  for (const name of ['ledger.json', 'settings.json', 'notes.json']) utimesSync(path.join(d, name), longAgo, longAgo);
+  pruneOld(d, 30 * 86400 * 1000, Date.now());
+  assert.deepEqual(readdirSync(d).sort(), ['notes.json', 'settings.json']);
+});
+
+test('writeEntry never writes through a pre-planted temp-file symlink', async () => {
+  const { symlinkSync } = await import('node:fs');
+  const d = dir();
+  const victim = path.join(path.dirname(d), 'victim.txt');
+  writeFileSync(victim, 'precious');
+  const { mkdirSync } = await import('node:fs');
+  mkdirSync(d, { recursive: true });
+  symlinkSync(victim, path.join(d, `c1.json.tmp.${process.pid}`));
+  writeEntry(d, 'c1', { total: 1, lastOutput: 0, lastKey: '', updated: 1 });
+  assert.equal(readFileSync(victim, 'utf8'), 'precious');
+  assert.equal(readEntry(d, 'c1').total, 1);
+});
+
+test('entries with the optional lastUsage field round-trip', () => {
+  const d = dir();
+  const entry = { total: 2, lastOutput: 3, lastKey: 'k', lastUsage: 'u', updated: 4 };
+  writeEntry(d, 'c', entry);
+  assert.deepEqual(readEntry(d, 'c'), entry);
+});

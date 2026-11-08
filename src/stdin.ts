@@ -2,15 +2,22 @@ import type { AgyPayload } from './payload.js';
 
 const NO_DATA_TIMEOUT_MS = 250;
 const IDLE_TIMEOUT_MS = 250;
+const TOTAL_TIMEOUT_MS = 2000;
 const MAX_STDIN_BYTES = 256 * 1024;
 
 type StdinStream = Pick<NodeJS.ReadStream, 'setEncoding' | 'on' | 'pause'> & { isTTY?: boolean };
 
+export interface StdinLimits {
+  /** Hard cap on the whole read, so a writer that trickles data forever cannot hang the status line. */
+  totalMs?: number;
+}
+
 /**
  * The JSON object agy writes to stdin; null for a TTY, no input, oversized input, or
- * invalid JSON. Resolves as soon as the buffered text parses, or once incomplete input goes idle.
+ * invalid JSON. Resolves as soon as the buffered text parses, once incomplete input goes idle,
+ * or when the total time limit passes.
  */
-export function readStdin(stream: StdinStream = process.stdin): Promise<AgyPayload | null> {
+export function readStdin(stream: StdinStream = process.stdin, limits: StdinLimits = {}): Promise<AgyPayload | null> {
   if (stream.isTTY) return Promise.resolve(null);
 
   return new Promise((resolve) => {
@@ -22,6 +29,7 @@ export function readStdin(stream: StdinStream = process.stdin): Promise<AgyPaylo
       done = true;
       clearTimeout(noDataTimer);
       clearTimeout(idleTimer);
+      clearTimeout(totalTimer);
       stream.pause();
       resolve(value);
     };
@@ -36,6 +44,8 @@ export function readStdin(stream: StdinStream = process.stdin): Promise<AgyPaylo
     const noDataTimer = setTimeout(() => {
       if (!raw) finish(null);
     }, NO_DATA_TIMEOUT_MS);
+
+    const totalTimer = setTimeout(() => finish(parse()), limits.totalMs ?? TOTAL_TIMEOUT_MS);
 
     stream.setEncoding('utf8');
     stream.on('data', (chunk: string) => {

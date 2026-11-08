@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_PRICES, type Price } from './cost.js';
 import { resolveColor } from './render/colors.js';
+import { writeFileAtomic } from './utils/atomic.js';
 
 export interface ItemSpec {
   key: string;
@@ -285,21 +286,25 @@ export function resolveSettingsPath(env: NodeJS.ProcessEnv, home: string): Setti
 export interface LoadedSettings extends ParsedSettings {
   path: string;
   source: SettingsSource;
+  /** Why an existing file could not be read (invalid JSON, not an object); null when it was read or is absent. */
+  broken: string | null;
 }
 
 export function loadSettings(env: NodeJS.ProcessEnv, home: string): LoadedSettings {
   const location = resolveSettingsPath(env, home);
-  if (!location.exists) return { settings: defaultSettings(), warnings: [], path: location.path, source: location.source };
+  const base = { path: location.path, source: location.source };
+  if (!location.exists) return { settings: defaultSettings(), warnings: [], broken: null, ...base };
   try {
-    const parsed = parseSettings(JSON.parse(readFileSync(location.path, 'utf8')));
-    return { ...parsed, path: location.path, source: location.source };
+    const raw: unknown = JSON.parse(readFileSync(location.path, 'utf8'));
+    const parsed = parseSettings(raw);
+    return { ...parsed, broken: isRecord(raw) ? null : 'it is not a JSON object', ...base };
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     return {
       settings: defaultSettings(),
       warnings: [`cannot read ${location.path}: ${reason}; using defaults`],
-      path: location.path,
-      source: location.source,
+      broken: reason,
+      ...base,
     };
   }
 }
@@ -313,13 +318,6 @@ export function saveSettings(settings: Settings, env: NodeJS.ProcessEnv, home: s
   const requested = env.AGY_STATUSLINE_SETTINGS || ownPath(env, home);
   const target = existsSync(requested) ? realpathSync(requested) : requested;
   mkdirSync(path.dirname(target), { recursive: true });
-  const temp = `${target}.tmp.${process.pid}`;
-  try {
-    writeFileSync(temp, `${JSON.stringify(settings, null, 2)}\n`);
-    renameSync(temp, target);
-  } catch (error) {
-    rmSync(temp, { force: true });
-    throw error;
-  }
+  writeFileAtomic(target, `${JSON.stringify(settings, null, 2)}\n`);
   return target;
 }
