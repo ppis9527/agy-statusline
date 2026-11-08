@@ -19,7 +19,7 @@ export const COLOR_NAMES: readonly string[] = Object.keys(NAMED);
 export function resolveColor(name: unknown): string | null {
   if (typeof name !== 'string') return null;
   const key = name.trim().toUpperCase();
-  if (NAMED[key]) return NAMED[key];
+  if (Object.hasOwn(NAMED, key)) return NAMED[key];
   if (/^\d{1,3}$/.test(key) && Number(key) <= 255) return `\x1b[38;5;${Number(key)}m`;
   return null;
 }

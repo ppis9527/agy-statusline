@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_PRICES, type Price } from './cost.js';
 import { resolveColor } from './render/colors.js';
@@ -82,7 +82,7 @@ export function parseSettings(raw: unknown): ParsedSettings {
   if (Array.isArray(raw.statusline_order)) {
     const strings = raw.statusline_order.filter((value): value is string => typeof value === 'string');
     if (strings.length !== raw.statusline_order.length) warnings.push('statusline_order has non-string entries; ignored');
-    settings.statusline_order = strings;
+    settings.statusline_order = [...new Set(strings)];
     for (const key of strings) {
       if (!ITEMS.some((item) => item.key === key)) warnings.push(`statusline_order has unknown item "${key}"; it is not rendered`);
     }
@@ -295,6 +295,8 @@ export function loadSettings(env: NodeJS.ProcessEnv, home: string): LoadedSettin
   const base = { path: location.path, source: location.source };
   if (!location.exists) return { settings: defaultSettings(), warnings: [], broken: null, ...base };
   try {
+    // A FIFO or device would block the read forever.
+    if (!statSync(location.path).isFile()) throw new Error('it is not a regular file');
     const raw: unknown = JSON.parse(readFileSync(location.path, 'utf8'));
     const parsed = parseSettings(raw);
     return { ...parsed, broken: isRecord(raw) ? null : 'it is not a JSON object', ...base };
@@ -309,14 +311,28 @@ export function loadSettings(env: NodeJS.ProcessEnv, home: string): LoadedSettin
   }
 }
 
+/** Follows symlinks, including one whose target does not exist yet, so the link itself is kept. */
+function resolveWriteTarget(requested: string): string {
+  try {
+    return realpathSync(requested);
+  } catch {
+    // missing path, or a dangling link
+  }
+  try {
+    if (lstatSync(requested).isSymbolicLink()) return path.resolve(path.dirname(requested), readlinkSync(requested));
+  } catch {
+    // not there at all
+  }
+  return requested;
+}
+
 /**
  * Writes to $AGY_STATUSLINE_SETTINGS when set, otherwise to our own file; never to the
  * legacy files, which belong to another project. The write is a rename, so a concurrent
  * render sees either the old or the new file, and a symlink target is updated in place.
  */
 export function saveSettings(settings: Settings, env: NodeJS.ProcessEnv, home: string): string {
-  const requested = env.AGY_STATUSLINE_SETTINGS || ownPath(env, home);
-  const target = existsSync(requested) ? realpathSync(requested) : requested;
+  const target = resolveWriteTarget(env.AGY_STATUSLINE_SETTINGS || ownPath(env, home));
   mkdirSync(path.dirname(target), { recursive: true });
   writeFileAtomic(target, `${JSON.stringify(settings, null, 2)}\n`);
   return target;

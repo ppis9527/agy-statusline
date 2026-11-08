@@ -73,7 +73,7 @@ test('cost accumulates across renders and is not charged twice for a repeated pa
   assert.equal(out(runWithState(turn4, state, settings)), 'Cost: ~$0.0196');
 });
 
-test('cost shows nothing without a conversation id, usage, or a matching price, and writes no files', () => {
+test('cost shows nothing without a conversation id, usage, or a matching price', () => {
   const state = path.join(mkdtempSync(path.join(tmpdir(), 'agy-state-')), 'cost');
   const settings = { statusline_order: ['cost'], cost: { enabled: true } };
   const base = fixture('agy-after-turns-payload.json');
@@ -83,6 +83,17 @@ test('cost shows nothing without a conversation id, usage, or a matching price, 
     const r = runWithState(p, state, settings);
     assert.equal(r.status, 0);
     assert.equal(stripAnsi(r.stdout).trim(), '');
+  }
+});
+
+test('no ledger is written without a usable conversation id or usage', () => {
+  const state = path.join(mkdtempSync(path.join(tmpdir(), 'agy-state-')), 'cost');
+  const settings = { statusline_order: ['cost'], cost: { enabled: true } };
+  const base = fixture('agy-after-turns-payload.json');
+  for (const mutate of [(p) => { p.conversation_id = ''; }, (p) => { p.context_window.current_usage = null; }, (p) => { p.conversation_id = '../evil'; }]) {
+    const p = structuredClone(base);
+    mutate(p);
+    runWithState(p, state, settings);
   }
   let files = [];
   try { files = readdirSync(state); } catch { /* never created */ }

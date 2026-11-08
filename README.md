@@ -110,7 +110,7 @@ USD per 1M tokens, in the order *input, cache write, cache read, output*. Built-
 | `sonnet` | 2 | 2.5 | 0.2 | 10 | Anthropic's published Sonnet 5.5 API price; cache write is 1.25× input |
 | `opus` | 4 | 5 | 0.2 | 20 | Anthropic's published Opus 5.5 API price; cache write is 1.25× input |
 
-The `sonnet` and `opus` rows are a starting point: Claude models inside agy may be billed at different rates or be an older version (Opus 4.x is 5 / 25). Check them against your bill. Manage prices with `agy-statusline price`, `price set <match> <input> <cache_write> <cache_read> <output>`, `price remove <match>` and `price reset`. They are stored in the settings file as `"pricing": {"models": [...]}`.
+The `sonnet` and `opus` rows are a starting point: Claude models inside agy may be billed at different rates or be an older version (Opus 4.x is 5 / 25). Check them against your bill. Prices must be plain decimals (`0.075`, `.5`): an empty or non-numeric argument is rejected instead of becoming 0. Manage prices with `agy-statusline price`, `price set <match> <input> <cache_write> <cache_read> <output>`, `price remove <match>` and `price reset`. They are stored in the settings file as `"pricing": {"models": [...]}`.
 
 #### Ledger
 
@@ -120,10 +120,10 @@ One file per conversation: `~/.config/agy-statusline/cost/<conversation_id>.json
 
 - **Input can be undercounted.** agy reports input only for the latest call. When one turn makes several model calls (for example with tools) and the status line is not rendered after each of them, the input of the unrendered calls is missed. Output is exact. This has been reasoned from the payload, not measured with a tool-using turn.
 - **Concurrent renders of one conversation** can lose an update: two renders that read the ledger at the same moment each add their own call, and the later write wins, so one call's input is missed. There is no lock; the error is at most one call's input and the estimate is approximate anyway.
-- **After `/compact`** the output counter may restart. When the counter drops and the latest call's numbers are unchanged, the call is not charged again; this is a guard written from the payload, not confirmed against a real `/compact`.
+- **After `/compact`** the output counter may restart. When the counter drops and the latest call's numbers are unchanged, the call is not charged again, and a call is always charged at least the output it produced itself; this is a guard written from the payload, not confirmed against a real `/compact`.
 - **Cache discounts are not applied for Gemini.** agy reported `cache_read_input_tokens` and `cache_creation_input_tokens` as `0` for Gemini Flash over several turns, so every input token is priced at the full input rate. If Google discounts cached tokens without reporting them, the estimate is an upper bound.
 - **Cache storage fees** (if any) and any other charges are not included. agy sends no cache expiry time, so there is no cache timer.
-- **A model with no matching price row** shows no cost rather than a wrong one.
+- **A model with no matching price row** shows no cost rather than a wrong one, and its output is not charged to a priced model used later in the same conversation.
 - The estimate cannot be compared with a bill directly: agy subscriptions are quota-based, and the amounts are what the same tokens would cost at the configured per-token prices.
 
 ### Wrapping
@@ -159,10 +159,10 @@ The format is the one agy's `statusline_settings.json` already uses:
 
 An item renders only when it is in `statusline_order` **and** has `"enabled": true`.
 
-If the settings file exists but cannot be read (invalid JSON, not an object), the status line renders with the defaults, `list` shows the reason, and every editing command (`on`, `off`, `color`, `order`, `wrap`, `price set`, ...) refuses to run so your data is not overwritten. Fix the file, or run `agy-statusline reset` to replace it.
+Duplicate entries in `statusline_order` are ignored. If the settings file exists but cannot be read (invalid JSON, not an object, or not a regular file such as a FIFO), the status line renders with the defaults, `list` shows the reason, and every editing command (`on`, `off`, `color`, `order`, `wrap`, `price set`, ...) refuses to run so your data is not overwritten. Fix the file, or run `agy-statusline reset` to replace it.
 
 Read order: `$AGY_STATUSLINE_SETTINGS`, `~/.config/agy-statusline/settings.json` (or `$XDG_CONFIG_HOME/...`), then agy's older `~/.gemini/antigravity-cli/statusline_settings.json` and `~/.gemini/agy/cli/statusline_settings.json`.
-Write target: `$AGY_STATUSLINE_SETTINGS` or the `~/.config` file, never the older files. The first change you make copies the older settings into the new file. Writes are atomic: a randomly named temp file created exclusively, then a rename, so a file or symlink planted at a guessed name is never written through.
+Write target: `$AGY_STATUSLINE_SETTINGS` or the `~/.config` file, never the older files. Writes keep the permissions of the file they replace (a new file is `0600`), and a symlink, even one whose target does not exist yet, is followed rather than replaced. The first change you make copies the older settings into the new file. Writes are atomic: a randomly named temp file created exclusively, then a rename, so a file or symlink planted at a guessed name is never written through.
 
 ## Code Structure
 

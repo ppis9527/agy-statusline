@@ -25,12 +25,14 @@ function isWide(codePoint: number): boolean {
 
 function graphemeWidth(grapheme: string): number {
   if (/^\p{Control}$/u.test(grapheme)) return 0;
+  // Flags (regional indicator pairs) and keycaps are drawn two cells wide.
+  if (/[\u{1F1E6}-\u{1F1FF}]/u.test(grapheme) || grapheme.includes('\u20E3')) return 2;
   if (/\p{Extended_Pictographic}/u.test(grapheme)) return 2;
   let width = 0;
   for (const char of grapheme) {
     const codePoint = char.codePointAt(0) ?? 0;
     const isModifier = /^\p{Mark}$/u.test(char)
-      || char === '‍'
+      || char === '\u200D'
       || (codePoint >= 0xFE00 && codePoint <= 0xFE0F);
     if (isModifier) continue;
     width = Math.max(width, isWide(codePoint) ? 2 : 1);

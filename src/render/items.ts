@@ -68,7 +68,7 @@ type Renderer = (ctx: Ctx, key: string) => string | null;
 
 // The `usage` item is not here: it is the quota line, built by quotaLine().
 export const RENDERERS: Record<string, Renderer> = {
-  state: (ctx, key) => paint(color(ctx, key), STATES[ctx.view.state] ?? `⏳ ${ctx.view.state}`),
+  state: (ctx, key) => paint(color(ctx, key), Object.hasOwn(STATES, ctx.view.state) ? STATES[ctx.view.state] : `⏳ ${ctx.view.state}`),
   model: plain((view) => shortModel(view.modelName)),
   cwd: plain((view) => displayDir(view.cwd, view.home)),
   vcs: (ctx) => {

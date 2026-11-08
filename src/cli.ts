@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { COLOR_NAMES } from './render/colors.js';
+import { sanitizeDisplayText as clean, sanitizeLines } from './utils/sanitize.js';
 import { renderStatusline } from './render/index.js';
 import { normalize, type AgyPayload } from './payload.js';
 import {
@@ -107,11 +108,14 @@ const EDITS: Record<string, { min: number; max: number; usage: string; apply: Ed
 
 function priceTable(settings: Settings): string {
   const widths = [10, 8, 12, 11, 7];
-  const rows = getPrices(settings).map((p) => [p.match, ...[p.input, p.cacheWrite, p.cacheRead, p.output].map(String)]);
+  const rows = getPrices(settings).map((p) => [clean(p.match), ...[p.input, p.cacheWrite, p.cacheRead, p.output].map(String)]);
   const lines = [row(['match', 'input', 'cache_write', 'cache_read', 'output'], widths), ...rows.map((cells) => row(cells, widths))];
   const note = pricesAreDefault(settings) ? 'built-in defaults' : 'from settings';
   return `${lines.join('\n')}\n\nUSD per 1M tokens (${note}). A model uses the first row whose "match" is part of its name.\n`;
 }
+
+// Number('') is 0 and Number('1e3') is 1000; a price is a plain decimal or it is rejected.
+const parseNumber = (text: string): number => (/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) ? Number(text) : Number.NaN);
 
 function runPrice(args: string[], settings: Settings, ctx: CliContext): number {
   const [action, ...rest] = args;
@@ -130,11 +134,11 @@ function runPrice(args: string[], settings: Settings, ctx: CliContext): number {
     return 2;
   }
   try {
-    const next = action === 'set' ? setPrice(settings, rest[0], rest.slice(1).map(Number))
+    const next = action === 'set' ? setPrice(settings, rest[0], rest.slice(1).map(parseNumber))
       : action === 'remove' ? removePrice(settings, rest[0])
         : resetPrices(settings);
     const target = saveSettings(next, ctx.env, ctx.home);
-    ctx.out(`${priceTable(next)}\nSaved to ${target}\n`);
+    ctx.out(`${priceTable(next)}\nSaved to ${clean(target)}\n`);
     return 0;
   } catch (error) {
     if (!(error instanceof SettingsError)) throw error;
@@ -144,7 +148,10 @@ function runPrice(args: string[], settings: Settings, ctx: CliContext): number {
 }
 
 /** Runs one CLI command and returns the process exit code. */
-export function runCli(args: string[], ctx: CliContext): number {
+export function runCli(args: string[], base: CliContext): number {
+  // Errors echo names, paths and parser messages that can come from the settings file or the
+  // command line; none of it may carry terminal control sequences.
+  const ctx: CliContext = { ...base, err: (text) => base.err(sanitizeLines(text)) };
   const [command = 'list', ...rest] = args;
   const loaded = loadSettings(ctx.env, ctx.home);
 
@@ -172,7 +179,7 @@ export function runCli(args: string[], ctx: CliContext): number {
     try {
       const next = edit.apply(loaded.settings, rest);
       const target = saveSettings(next, ctx.env, ctx.home);
-      ctx.out(`${list(next)}\nSaved to ${target}\n`);
+      ctx.out(`${list(next)}\nSaved to ${clean(target)}\n`);
       return 0;
     } catch (error) {
       if (!(error instanceof SettingsError)) throw error;
@@ -184,8 +191,8 @@ export function runCli(args: string[], ctx: CliContext): number {
   switch (command) {
     case 'list': {
       const where = loaded.source === 'none' ? `${loaded.path} (not created yet; defaults)` : `${loaded.path} (${loaded.source})`;
-      ctx.out(`Settings: ${where}\n\n${list(loaded.settings)}`);
-      for (const warning of loaded.warnings) ctx.out(`warning: ${warning}\n`);
+      ctx.out(`Settings: ${clean(where)}\n\n${list(loaded.settings)}`);
+      for (const warning of loaded.warnings) ctx.out(`warning: ${clean(warning)}\n`);
       return 0;
     }
     case 'colors':
@@ -194,7 +201,7 @@ export function runCli(args: string[], ctx: CliContext): number {
     case 'path': {
       const location = resolveSettingsPath(ctx.env, ctx.home);
       const writes = ctx.env.AGY_STATUSLINE_SETTINGS || ownPath(ctx.env, ctx.home);
-      ctx.out(`read:  ${location.path}${existsSync(location.path) ? '' : ' (missing)'} [${location.source}]\nwrite: ${writes}\n`);
+      ctx.out(`read:  ${clean(location.path)}${existsSync(location.path) ? '' : ' (missing)'} [${location.source}]\nwrite: ${clean(writes)}\n`);
       return 0;
     }
     case 'preview': {

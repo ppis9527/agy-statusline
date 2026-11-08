@@ -19,7 +19,9 @@ const isEntry = (value: unknown): value is Entry => {
 export function readEntry(dir: string, id: string): Entry | null {
   if (!isSafeId(id)) return null;
   try {
-    const value: unknown = JSON.parse(readFileSync(path.join(dir, `${id}.json`), 'utf8'));
+    const file = path.join(dir, `${id}.json`);
+    if (!statSync(file).isFile()) return null; // a FIFO would block the read forever
+    const value: unknown = JSON.parse(readFileSync(file, 'utf8'));
     return isEntry(value) ? value : null;
   } catch {
     return null;

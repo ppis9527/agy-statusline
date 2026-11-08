@@ -86,3 +86,16 @@ test('advance: entries written before lastUsage existed still work', () => {
   const next = advance(old, usage({ input: 1000, callOutput: 10, totalOutput: 60 }), flash, 2);
   assert.ok(Math.abs(next.total - 1 - (1000 * 0.75 + 10 * 3.75) / 1e6) < 1e-12);
 });
+
+test('advance: an old-format entry (no lastUsage) is still protected against a double charge', () => {
+  const old = { total: 0.009966, lastOutput: 111, lastKey: '111|12733|21|0|0', updated: 1 };
+  const next = advance(old, usage({ input: 12733, callOutput: 21, totalOutput: 0 }), flash, 2);
+  assert.equal(next.total, old.total);
+  assert.equal(next.lastOutput, 0);
+});
+
+test('advance: output is never less than the latest call produced (counter reset between renders)', () => {
+  const first = advance(null, usage({ input: 1000, callOutput: 100, totalOutput: 100 }), flash, 1);
+  const next = advance(first, usage({ input: 1000, callOutput: 120, totalOutput: 120 }), flash, 2);
+  assert.ok(Math.abs(next.total - first.total - (1000 * 0.75 + 120 * 3.75) / 1e6) < 1e-12);
+});
