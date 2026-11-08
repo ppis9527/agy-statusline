@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
+import { DEFAULT_PRICES, type Price } from './cost.js';
 import { resolveColor } from './render/colors.js';
 
 export interface ItemSpec {
@@ -22,6 +23,7 @@ export const ITEMS: readonly ItemSpec[] = [
   { key: 'context', defaultColor: 'WHITE', defaultEnabled: true, fixedColor: true },
   { key: 'artifacts', defaultColor: 'CYAN', defaultEnabled: true },
   { key: 'cache', defaultColor: 'CYAN', defaultEnabled: true },
+  { key: 'cost', defaultColor: 'CYAN', defaultEnabled: false },
   { key: 'session_id', defaultColor: 'CYAN', defaultEnabled: false },
   { key: 'conversation_id', defaultColor: 'CYAN', defaultEnabled: false },
   { key: 'transcript_path', defaultColor: 'CYAN', defaultEnabled: false },
@@ -105,6 +107,9 @@ export function parseSettings(raw: unknown): ParsedSettings {
       warnings.push(`wrap: expected {"mode": "auto" | "agy"}; using auto`);
     }
   }
+  if (raw.pricing !== undefined && storedPrices(settings) === null) {
+    warnings.push('pricing: expected {"models": [{match, input, cache_write, cache_read, output}]} with non-negative numbers; using the default prices');
+  }
   return { settings, warnings };
 }
 
@@ -119,6 +124,67 @@ export function setWrapMode(settings: Settings, mode: string): Settings {
     throw new SettingsError(`unknown wrap mode "${mode}". Use one of: ${WRAP_MODES.join(', ')}.`);
   }
   return withEntry(settings, 'wrap', { mode });
+}
+
+// Stored as {"pricing": {"models": [{match, input, cache_write, cache_read, output}]}}, USD per 1M tokens.
+const toPrice = (value: unknown): Price | null => {
+  if (!isRecord(value) || typeof value.match !== 'string' || value.match.trim() === '') return null;
+  const numbers = [value.input, value.cache_write, value.cache_read, value.output];
+  if (!numbers.every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0)) return null;
+  const [input, cacheWrite, cacheRead, output] = numbers as number[];
+  return { match: value.match, input, cacheWrite, cacheRead, output };
+};
+
+const storedPrices = (settings: Settings): Price[] | null => {
+  const models = entry(settings, 'pricing').models;
+  if (!Array.isArray(models)) return null;
+  const prices = models.map(toPrice);
+  return prices.every((price) => price !== null) ? prices as Price[] : null;
+};
+
+/** The configured prices, or the built-in ones when none are set or the setting is malformed. */
+export function getPrices(settings: Settings): Price[] {
+  return storedPrices(settings) ?? DEFAULT_PRICES.map((price) => ({ ...price }));
+}
+
+const withPrices = (settings: Settings, prices: Price[]): Settings => ({
+  ...settings,
+  pricing: {
+    ...entry(settings, 'pricing'),
+    models: prices.map((p) => ({ match: p.match, input: p.input, cache_write: p.cacheWrite, cache_read: p.cacheRead, output: p.output })),
+  },
+});
+
+/** Adds or replaces the price for `match`: [input, cacheWrite, cacheRead, output] per 1M tokens. */
+export function setPrice(settings: Settings, match: string, numbers: number[]): Settings {
+  const name = match.trim();
+  if (name === '') throw new SettingsError('a price needs a model name to match, e.g. "flash".');
+  if (numbers.length !== 4 || !numbers.every((n) => Number.isFinite(n) && n >= 0)) {
+    throw new SettingsError('a price is four non-negative numbers: input cache_write cache_read output (USD per 1M tokens).');
+  }
+  const [input, cacheWrite, cacheRead, output] = numbers;
+  const next: Price = { match: name, input, cacheWrite, cacheRead, output };
+  const prices = getPrices(settings);
+  const index = prices.findIndex((price) => price.match.toLowerCase() === name.toLowerCase());
+  if (index === -1) prices.push(next);
+  else prices[index] = next;
+  return withPrices(settings, prices);
+}
+
+export function removePrice(settings: Settings, match: string): Settings {
+  const prices = getPrices(settings);
+  const kept = prices.filter((price) => price.match.toLowerCase() !== match.trim().toLowerCase());
+  if (kept.length === prices.length) throw new SettingsError(`no price for "${match}". Run "agy-statusline price" to see them.`);
+  return withPrices(settings, kept);
+}
+
+export function resetPrices(settings: Settings): Settings {
+  const { pricing: _removed, ...rest } = settings;
+  return rest as Settings;
+}
+
+export function pricesAreDefault(settings: Settings): boolean {
+  return storedPrices(settings) === null;
 }
 
 export function enabledItems(settings: Settings): string[] {
@@ -150,13 +216,16 @@ const withEntry = (settings: Settings, key: string, patch: Record<string, unknow
   [key]: { ...entry(settings, key), ...patch },
 });
 
-// An item missing from statusline_order can never render, so enabling one adds it at the end.
+// An item missing from statusline_order can never render, so enabling one adds it: after the
+// nearest item that precedes it in the catalog and is already in the order, else at the end.
 const withEnabled = (settings: Settings, key: string, enabled: boolean): Settings => {
   const next = withEntry(settings, key, { enabled });
-  if (enabled && !settings.statusline_order.includes(key)) {
-    return { ...next, statusline_order: [...settings.statusline_order, key] };
-  }
-  return next;
+  const order = settings.statusline_order;
+  if (!enabled || order.includes(key)) return next;
+  const position = ITEMS.findIndex((item) => item.key === key);
+  const anchor = ITEMS.slice(0, position).reverse().find((item) => order.includes(item.key));
+  const at = anchor ? order.indexOf(anchor.key) + 1 : order.length;
+  return { ...next, statusline_order: [...order.slice(0, at), key, ...order.slice(at)] };
 };
 
 export function setEnabled(settings: Settings, key: string, enabled: boolean): Settings {

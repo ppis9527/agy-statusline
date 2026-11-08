@@ -3,7 +3,8 @@ import { COLOR_NAMES } from './render/colors.js';
 import { renderStatusline } from './render/index.js';
 import { normalize, type AgyPayload } from './payload.js';
 import {
-  ITEMS, SettingsError, VCS_DIRTY, WRAP_MODES, defaultSettings, enabledItems, getWrapMode, itemColor, itemSpec,
+  ITEMS, SettingsError, VCS_DIRTY, WRAP_MODES, defaultSettings, enabledItems, getPrices, getWrapMode, itemColor, itemSpec,
+  pricesAreDefault, removePrice, resetPrices, setPrice,
   loadSettings, ownPath, resolveSettingsPath, saveSettings, setColor, setEnabled, setOrder, setWrapMode, toggleEnabled,
   type Settings,
 } from './settings.js';
@@ -30,7 +31,10 @@ Commands:
   order <item...>          Move the named items to the front, in this order
   wrap [auto|agy]          Show or set wrapping: auto fits the terminal width like cc-statusline
                            (default); agy is agy's original single split before the model
-  reset                    Restore the default items and order
+  price [set|remove|reset] Show or edit model prices for the cost item (USD per 1M tokens):
+                           price set <match> <input> <cache_write> <cache_read> <output>
+                           price remove <match>
+  reset                    Restore the default items, order and colors (keeps wrap and prices)
   preview                  Render a sample with the current settings
   colors                   List color names
   path                     Show which settings file is read and written
@@ -94,8 +98,50 @@ const EDITS: Record<string, { min: number; max: number; usage: string; apply: Ed
   color: { min: 2, max: 2, usage: 'color <item> <COLOR>', apply: (s, a) => setColor(s, a[0], a[1]) },
   order: { min: 1, max: Infinity, usage: 'order <item...>', apply: (s, a) => setOrder(s, a) },
   wrap: { min: 1, max: 1, usage: `wrap [${WRAP_MODES.join('|')}]`, apply: (s, a) => setWrapMode(s, a[0]) },
-  reset: { min: 0, max: 0, usage: 'reset', apply: () => defaultSettings() },
+  reset: {
+    min: 0, max: 0, usage: 'reset',
+    // Prices and wrap mode are separate choices ("price reset", "wrap auto"); keep them.
+    apply: (s) => ({ ...defaultSettings(), ...(s.pricing === undefined ? {} : { pricing: s.pricing }), ...(s.wrap === undefined ? {} : { wrap: s.wrap }) }),
+  },
 };
+
+function priceTable(settings: Settings): string {
+  const widths = [10, 8, 12, 11, 7];
+  const rows = getPrices(settings).map((p) => [p.match, ...[p.input, p.cacheWrite, p.cacheRead, p.output].map(String)]);
+  const lines = [row(['match', 'input', 'cache_write', 'cache_read', 'output'], widths), ...rows.map((cells) => row(cells, widths))];
+  const note = pricesAreDefault(settings) ? 'built-in defaults' : 'from settings';
+  return `${lines.join('\n')}\n\nUSD per 1M tokens (${note}). A model uses the first row whose "match" is part of its name.\n`;
+}
+
+function runPrice(args: string[], settings: Settings, ctx: CliContext): number {
+  const [action, ...rest] = args;
+  if (action === undefined) {
+    ctx.out(priceTable(settings));
+    return 0;
+  }
+  const usage: Record<string, string> = {
+    set: 'price set <match> <input> <cache_write> <cache_read> <output>',
+    remove: 'price remove <match>',
+    reset: 'price reset',
+  };
+  const expected: Record<string, number> = { set: 5, remove: 1, reset: 0 };
+  if (!(action in expected) || rest.length !== expected[action]) {
+    ctx.err(`usage: agy-statusline ${usage[action] ?? 'price [set|remove|reset]'}\n`);
+    return 2;
+  }
+  try {
+    const next = action === 'set' ? setPrice(settings, rest[0], rest.slice(1).map(Number))
+      : action === 'remove' ? removePrice(settings, rest[0])
+        : resetPrices(settings);
+    const target = saveSettings(next, ctx.env, ctx.home);
+    ctx.out(`${priceTable(next)}\nSaved to ${target}\n`);
+    return 0;
+  } catch (error) {
+    if (!(error instanceof SettingsError)) throw error;
+    ctx.err(`error: ${error.message}\n`);
+    return 1;
+  }
+}
 
 /** Runs one CLI command and returns the process exit code. */
 export function runCli(args: string[], ctx: CliContext): number {
@@ -106,6 +152,8 @@ export function runCli(args: string[], ctx: CliContext): number {
     ctx.out(`wrap: ${getWrapMode(loaded.settings)}  (${WRAP_MODES.join(' | ')})\n`);
     return 0;
   }
+
+  if (command === 'price') return runPrice(rest, loaded.settings, ctx);
 
   const edit = EDITS[command];
   if (edit) {
@@ -143,6 +191,7 @@ export function runCli(args: string[], ctx: CliContext): number {
     }
     case 'preview': {
       const view = normalize({ ...SAMPLE, terminal_width: ctx.columns }, { HOME: ctx.home });
+      view.cost = 0.0196; // a made-up amount, so the cost item can be previewed
       ctx.out(renderStatusline(view, loaded.settings));
       return 0;
     }

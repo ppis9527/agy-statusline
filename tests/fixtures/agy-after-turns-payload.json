@@ -1,0 +1,68 @@
+{
+  "cwd": "/home/user/projects/agy-statusline",
+  "session_id": "00000000-0000-4000-8000-000000000000",
+  "conversation_id": "00000000-0000-4000-8000-000000000000",
+  "transcript_path": "/home/user/.gemini/antigravity/brain/redacted",
+  "model": {
+    "id": "Gemini 3.8 Flash (High)",
+    "display_name": "Gemini 3.8 Flash (High)",
+    "effort": "high"
+  },
+  "workspace": {
+    "current_dir": "/home/user/projects/agy-statusline",
+    "project_dir": "/home/user/projects/agy-statusline"
+  },
+  "version": "1.5.3",
+  "context_window": {
+    "total_input_tokens": 17429,
+    "total_output_tokens": 111,
+    "context_window_size": 1048576,
+    "used_percentage": 1.6621589660644531,
+    "remaining_percentage": 98.33784103393555,
+    "current_usage": {
+      "input_tokens": 12733,
+      "output_tokens": 21,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    }
+  },
+  "exceeds_200k_tokens": false,
+  "product": "antigravity",
+  "quota": {
+    "3p-5h": {
+      "remaining_fraction": 1,
+      "reset_time": "2026-11-08T13:48:27Z",
+      "reset_in_seconds": 17974
+    },
+    "3p-weekly": {
+      "remaining_fraction": 0.7553128,
+      "reset_time": "2026-11-12T14:52:43Z",
+      "reset_in_seconds": 367430
+    },
+    "gemini-5h": {
+      "remaining_fraction": 0.9958222,
+      "reset_time": "2026-11-08T11:19:35Z",
+      "reset_in_seconds": 9042
+    },
+    "gemini-argon-wtu-weekly": {
+      "remaining_fraction": 0.96271616,
+      "reset_time": "2026-11-14T09:22:27Z",
+      "reset_in_seconds": 520414
+    },
+    "gemini-weekly": {
+      "remaining_fraction": 0.9372877,
+      "reset_time": "2026-11-14T00:00:34Z",
+      "reset_in_seconds": 486701
+    }
+  },
+  "agent_state": "idle",
+  "vcs": {
+    "type": "git"
+  },
+  "sandbox": {
+    "enabled": false
+  },
+  "plan_tier": "Google AI Pro",
+  "email": "user@example.com",
+  "terminal_width": 200
+}

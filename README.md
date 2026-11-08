@@ -33,7 +33,7 @@ A configurable status line for the Antigravity (`agy`) CLI. It keeps agy's look 
 
 ## Change List
 
-- 0.1.0: first version. Items, framed layout, quota bars, automatic wrapping like cc-statusline (`wrap auto|agy`), settings CLI (`list`, `on`, `off`, `toggle`, `color`, `order`, `wrap`, `reset`, `preview`, `colors`, `path`).
+- 0.1.0: first version. Estimated `cost` item with per-conversation ledger and `price` commands. Items, framed layout, quota bars, automatic wrapping like cc-statusline (`wrap auto|agy`), settings CLI (`list`, `on`, `off`, `toggle`, `color`, `order`, `wrap`, `reset`, `preview`, `colors`, `path`).
 
 ## Usage
 
@@ -47,10 +47,82 @@ agy-statusline order state model    # move these to the front
 agy-statusline preview              # render a sample with the current settings
 agy-statusline wrap auto            # wrap at every separator to fit the terminal (default)
 agy-statusline wrap agy             # agy's original: one split before the model
+agy-statusline price                # model prices used by the cost item
+agy-statusline price set flash 0.75 0.75 0.075 3.75
 agy-statusline reset
 ```
 
 Run it as `node dist/index.js <command>` until you link the `agy-statusline` bin. Changes apply on agy's next render.
+
+### Cost estimate
+
+The `cost` item (off by default; `agy-statusline on cost`) shows a running estimate for the current conversation, e.g. `Cost: ~$0.0196`. agy reports tokens, not money, so the amount is computed from token counts and the prices you configure. It is an **estimate**, shown with a `~`.
+
+#### Method
+
+Each time agy finishes a model call, the status line sees a new payload. A payload that has not been counted yet adds this to the conversation's total:
+
+```text
+call cost = ( input       × price.input
+            + cache_write × price.cache_write
+            + cache_read  × price.cache_read
+            + output      × price.output ) / 1,000,000
+```
+
+| Term | Taken from the payload | Why this field |
+|---|---|---|
+| `input` | `context_window.current_usage.input_tokens` | The prompt of the **latest** call (system prompt plus history). |
+| `cache_write` | `current_usage.cache_creation_input_tokens` | Latest call. |
+| `cache_read` | `current_usage.cache_read_input_tokens` | Latest call. |
+| `output` | `context_window.total_output_tokens` minus the value at the last counted call | The cumulative counter, so output generated between two renders is not lost. If the counter goes down (history was reset), the latest call's `current_usage.output_tokens` is used instead. |
+
+Fields that are **not** used: `context_window.total_input_tokens` is the size of the context (it equals `used_percentage` × the window size), not the input billed across calls.
+
+Steps for each render:
+
+1. Skip the estimate (show nothing) if there is no `conversation_id` yet, no `current_usage` yet (no call has finished), or no price row matches the model.
+2. Pick the price: the first row whose `match` is part of the model name (`model.id`, else `display_name`), case-insensitive.
+3. Identify the call by `total_output_tokens | input | call output | cache_read | cache_write`. If it equals the last counted call, do nothing. agy sends the same numbers again for its `working` and `idle` states, and this is what keeps them from being charged twice.
+4. Otherwise add the call cost above to the total and save it, with the new output counter and call identity, to the conversation's ledger file.
+
+The first time the status line sees a conversation (for example after `--continue`) it starts from zero: it counts all output so far (the counter is cumulative) but only the current call's input.
+
+#### Worked example
+
+Measured in a real agy 1.5.3 session on Gemini 3.8 Flash (prices 0.75 input, 3.75 output; no cache tokens were reported):
+
+| Turn | Latest call input | Output counter | Output added | Call cost | Total shown |
+|---|---|---|---|---|---|
+| 1 | 12,440 | 66 | 66 | 12,440×0.75 + 66×3.75 = 9,577.5 µ$ | ~$0.0096 |
+| 2 | 12,640 | 90 | 24 | 12,640×0.75 + 24×3.75 = 9,570 µ$ | ~$0.0192 |
+| 3 | 12,733 | 111 | 21 | 12,733×0.75 + 21×3.75 = 9,628.5 µ$ | ~$0.0288 |
+
+If the status line first sees this conversation at turn 3, it shows ~$0.0100 (12,733×0.75 + 111×3.75): the output of turns 1 and 2 is counted, their input is not.
+
+#### Prices
+
+USD per 1M tokens, in the order *input, cache write, cache read, output*. Built-in defaults:
+
+| `match` | input | cache write | cache read | output | Source |
+|---|---|---|---|---|---|
+| `argon` | 2 | 2 | 0.1 | 10 | given by the maintainer |
+| `flash` | 0.75 | 0.75 | 0.075 | 3.75 | given by the maintainer |
+| `sonnet` | 2 | 2.5 | 0.2 | 10 | Anthropic's published Sonnet 5.5 API price; cache write is 1.25× input |
+| `opus` | 4 | 5 | 0.2 | 20 | Anthropic's published Opus 5.5 API price; cache write is 1.25× input |
+
+The `sonnet` and `opus` rows are a starting point: Claude models inside agy may be billed at different rates or be an older version (Opus 4.x is 5 / 25). Check them against your bill. Manage prices with `agy-statusline price`, `price set <match> <input> <cache_write> <cache_read> <output>`, `price remove <match>` and `price reset`. They are stored in the settings file as `"pricing": {"models": [...]}`.
+
+#### Ledger
+
+One file per conversation: `~/.config/agy-statusline/cost/<conversation_id>.json` (override the directory with `AGY_STATUSLINE_STATE_DIR`). Separate files mean concurrent agy sessions never overwrite each other. The conversation id is used as a file name, so only `[A-Za-z0-9_-]` ids up to 100 characters are accepted. Writes are atomic, files untouched for 30 days are deleted, and nothing is written while the `cost` item is off.
+
+#### Limits
+
+- **Input can be undercounted.** agy reports input only for the latest call. When one turn makes several model calls (for example with tools) and the status line is not rendered after each of them, the input of the unrendered calls is missed. Output is exact. This has been reasoned from the payload, not measured with a tool-using turn.
+- **Cache discounts are not applied for Gemini.** agy reported `cache_read_input_tokens` and `cache_creation_input_tokens` as `0` for Gemini Flash over several turns, so every input token is priced at the full input rate. If Google discounts cached tokens without reporting them, the estimate is an upper bound.
+- **Cache storage fees** (if any) and any other charges are not included. agy sends no cache expiry time, so there is no cache timer.
+- **A model with no matching price row** shows no cost rather than a wrong one.
+- The estimate cannot be compared with a bill directly: agy subscriptions are quota-based, and the amounts are what the same tokens would cost at the configured per-token prices.
 
 ### Wrapping
 
@@ -61,7 +133,7 @@ The mode is stored as `"wrap": {"mode": "auto"}`.
 
 ### Items
 
-`state`, `cwd`, `vcs`, `tasks`, `subagents`, `version`, `model`, `context`, `artifacts`, `cache`, `session_id`, `conversation_id`, `transcript_path`, `product`, `workspace`, `plan_tier`, `usage`, `email`, `agent`, `exceeds_200k_tokens`, `pending_input_count`, `tool_confirmation_pending`, `sandbox`.
+`state`, `cwd`, `vcs`, `tasks`, `subagents`, `version`, `model`, `context`, `artifacts`, `cache`, `cost`, `session_id`, `conversation_id`, `transcript_path`, `product`, `workspace`, `plan_tier`, `usage`, `email`, `agent`, `exceeds_200k_tokens`, `pending_input_count`, `tool_confirmation_pending`, `sandbox`.
 
 - `context` and `usage` use threshold colors (green, yellow, red) and have no `color` setting.
 - `vcs_dirty` is a color-only entry: the color of `vcs` when the working tree is dirty.
@@ -94,6 +166,9 @@ src/
   cli.ts            list / on / off / toggle / color / order / reset / preview / colors / path
   settings.ts       Item catalog, lenient parsing, mutations, path resolution, atomic save
   payload.ts        Raw agy JSON -> typed, sanitized View (same defaults as the old jq chain)
+  cost.ts           Prices and the per-call cost arithmetic (pure)
+  cost-store.ts     One ledger file per conversation: safe ids, atomic writes, pruning
+  cost-gather.ts    Reads the ledger, advances it, returns the running total
   stdin.ts          Bounded stdin reader
   git.ts            Fallback branch/dirty lookup when the payload's vcs is incomplete
   render/

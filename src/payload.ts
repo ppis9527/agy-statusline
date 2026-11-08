@@ -25,6 +25,7 @@ export interface View {
   conversationId: string;
   transcriptPath: string;
   modelName: string;
+  modelId: string;
   product: string;
   workspace: string;
   version: string;
@@ -35,6 +36,12 @@ export interface View {
   curInTokens: number;
   cacheCreate: number;
   cacheRead: number;
+  outTokens: number;
+  curOutTokens: number;
+  /** `current_usage` is present, i.e. at least one model call has finished. */
+  hasUsage: boolean;
+  /** Running cost estimate in USD; null until known. Set by the I/O layer, not by normalize. */
+  cost: number | null;
   usedPct: number;
   remainingQuotaPct: number;
   quota: Quota;
@@ -95,6 +102,7 @@ export function normalize(raw: AgyPayload, env: NodeJS.ProcessEnv): View {
     conversationId: text(raw.conversation_id),
     transcriptPath: text(raw.transcript_path),
     modelName: text(dig(raw, 'model', 'display_name')),
+    modelId: text(dig(raw, 'model', 'id')),
     product: text(raw.product),
     workspace: text(dig(raw, 'workspace', 'current_dir')),
     version: text(raw.version),
@@ -105,6 +113,10 @@ export function normalize(raw: AgyPayload, env: NodeJS.ProcessEnv): View {
     curInTokens: num(dig(raw, 'context_window', 'current_usage', 'input_tokens'), 0),
     cacheCreate: num(dig(raw, 'context_window', 'current_usage', 'cache_creation_input_tokens'), 0),
     cacheRead: num(dig(raw, 'context_window', 'current_usage', 'cache_read_input_tokens'), 0),
+    outTokens: num(dig(raw, 'context_window', 'total_output_tokens'), 0),
+    curOutTokens: num(dig(raw, 'context_window', 'current_usage', 'output_tokens'), 0),
+    hasUsage: isRecord(dig(raw, 'context_window', 'current_usage')),
+    cost: null,
     usedPct: num(dig(raw, 'context_window', 'used_percentage'), 0),
     remainingQuotaPct: num(first(
       dig(raw, 'quota', 'remaining_percentage'),

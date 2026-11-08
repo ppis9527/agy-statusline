@@ -211,3 +211,12 @@ test('wrap auto: wide glyphs count as two cells', () => {
   assert.equal(lines.length, 2);
   assert.ok(Math.max(...widths(lines)) <= 23);
 });
+
+test('cost item: hidden until a cost is known, then label plus value', () => {
+  const s = parseSettings({ statusline_order: ['cost'], cost: { enabled: true } }).settings;
+  assert.deepEqual(plain({}, s), ['']);
+  const v = normalize({}, env);
+  v.cost = 0.0196;
+  assert.equal(stripAnsi(renderStatusline(v, s)), 'Cost: ~$0.0196\n');
+  assert.equal(renderStatusline(v, setColor(s, 'cost', 'RED')), '\x1b[97mCost:\x1b[0m \x1b[31m~$0.0196\x1b[0m\n');
+});

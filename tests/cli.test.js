@@ -109,3 +109,35 @@ test('wrap shows the mode, sets it, and rejects unknown modes', () => {
   runCli(['list'], t.ctx);
   assert.match(t.out.join(''), /wrap: agy/);
 });
+
+test('price lists, sets, removes and resets model prices', () => {
+  const t = setup({ statusline_order: ['cost'], cost: { enabled: true } });
+  assert.equal(runCli(['price'], t.ctx), 0);
+  assert.match(t.out.join(''), /flash\s+0\.75\s+0\.75\s+0\.075\s+3\.75/);
+  assert.match(t.out.join(''), /per 1M tokens/);
+  assert.equal(runCli(['price', 'set', 'flash', '1', '2', '3', '4'], t.ctx), 0);
+  assert.deepEqual(t.saved().pricing.models.find((m) => m.match === 'flash'), { match: 'flash', input: 1, cache_write: 2, cache_read: 3, output: 4 });
+  assert.equal(runCli(['price', 'remove', 'flash'], t.ctx), 0);
+  assert.ok(!t.saved().pricing.models.some((m) => m.match === 'flash'));
+  assert.equal(runCli(['price', 'reset'], t.ctx), 0);
+  assert.equal(t.saved().pricing, undefined);
+  assert.equal(runCli(['price', 'set', 'x', '1', '2'], t.ctx), 2);
+  assert.equal(runCli(['price', 'set', 'x', 'a', '2', '3', '4'], t.ctx), 1);
+  assert.equal(runCli(['price', 'bogus'], t.ctx), 2);
+});
+
+test('reset restores items and order but keeps wrap mode and model prices', () => {
+  const t = setup({ statusline_order: ['cwd'], cwd: { enabled: false }, wrap: { mode: 'agy' }, pricing: { models: [{ match: 'x', input: 1, cache_write: 1, cache_read: 1, output: 1 }] }, custom: 1 });
+  assert.equal(runCli(['reset'], t.ctx), 0);
+  const saved = t.saved();
+  assert.equal(saved.cwd.enabled, true);
+  assert.deepEqual(saved.wrap, { mode: 'agy' });
+  assert.equal(saved.pricing.models[0].match, 'x');
+  assert.equal(saved.custom, undefined);
+});
+
+test('preview shows a sample cost when the cost item is on', () => {
+  const t = setup({ statusline_order: ['cost'], cost: { enabled: true } });
+  assert.equal(runCli(['preview'], t.ctx), 0);
+  assert.match(stripAnsi(t.out.join('')), /Cost: ~\$0\.0196/);
+});

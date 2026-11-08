@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import os from 'node:os';
 import { runCli } from './cli.js';
+import { gatherCost } from './cost-gather.js';
 import { resolveVcs } from './git.js';
 import { normalize } from './payload.js';
 import { renderStatusline } from './render/index.js';
@@ -11,7 +12,9 @@ async function render(): Promise<void> {
   const home = process.env.HOME ?? os.homedir();
   const { settings } = loadSettings(process.env, home);
   const view = normalize(await readStdin() ?? {}, process.env);
-  if (enabledItems(settings).includes('vcs')) view.vcs = await resolveVcs(view.vcs, view.cwd);
+  const enabled = enabledItems(settings);
+  if (enabled.includes('vcs')) view.vcs = await resolveVcs(view.vcs, view.cwd);
+  if (enabled.includes('cost')) view.cost = gatherCost(view, settings, process.env, home, Date.now());
   process.stdout.write(renderStatusline(view, settings));
 }
 

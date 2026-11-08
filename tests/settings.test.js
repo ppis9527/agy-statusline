@@ -17,7 +17,7 @@ test('default settings reproduce the current agy line-up', () => {
     'state', 'cwd', 'vcs', 'tasks', 'subagents', 'version', 'model',
     'context', 'artifacts', 'cache', 'usage', 'agent', 'sandbox',
   ]);
-  assert.equal(s.statusline_order.length, 23);
+  assert.equal(s.statusline_order.length, 24);
 });
 
 test('an item renders only when enabled === true', () => {
@@ -127,4 +127,39 @@ test('wrap mode defaults to auto, validates, and is stored as an object', () => 
   assert.equal(getWrapMode(bad.settings), 'auto');
   assert.ok(bad.warnings.some((w) => w.includes('wrap')));
   assert.equal(getWrapMode(parseSettings({ statusline_order: [], wrap: 'agy' }).settings), 'auto', 'a bare string is ignored');
+});
+
+test('cost is an item, off by default, between cache and session_id', () => {
+  assert.equal(enabledItems(defaultSettings()).includes('cost'), false);
+  const order = defaultSettings().statusline_order;
+  assert.equal(order.indexOf('cost'), order.indexOf('cache') + 1);
+  assert.equal(order.length, 24);
+  assert.ok(enabledItems(setEnabled(defaultSettings(), 'cost', true)).includes('cost'));
+});
+
+test('prices: defaults, overrides, upsert/remove/reset, and malformed input', async () => {
+  const { getPrices, setPrice, removePrice, resetPrices } = await import('../dist/settings.js');
+  const { DEFAULT_PRICES } = await import('../dist/cost.js');
+  assert.deepEqual(getPrices(defaultSettings()), DEFAULT_PRICES);
+  let s = setPrice(defaultSettings(), 'flash', [1, 2, 3, 4]);
+  assert.deepEqual(getPrices(s).find((p) => p.match === 'flash'), { match: 'flash', input: 1, cacheWrite: 2, cacheRead: 3, output: 4 });
+  assert.equal(getPrices(s).length, DEFAULT_PRICES.length, 'upsert replaces');
+  s = setPrice(s, 'gpt', [1, 1, 1, 1]);
+  assert.equal(getPrices(s).length, DEFAULT_PRICES.length + 1);
+  assert.equal(getPrices(removePrice(s, 'gpt')).length, DEFAULT_PRICES.length);
+  assert.throws(() => removePrice(s, 'nothing'), SettingsError);
+  assert.throws(() => setPrice(s, 'x', [1, 2, 3]), SettingsError);
+  assert.throws(() => setPrice(s, 'x', [1, -2, 3, 4]), SettingsError);
+  assert.throws(() => setPrice(s, ' ', [1, 2, 3, 4]), SettingsError);
+  assert.deepEqual(getPrices(resetPrices(s)), DEFAULT_PRICES);
+  const bad = parseSettings({ statusline_order: [], pricing: { models: [{ match: 'x', input: 'a' }] } });
+  assert.deepEqual(getPrices(bad.settings), DEFAULT_PRICES);
+  assert.ok(bad.warnings.some((w) => w.includes('pricing')));
+});
+
+test('enabling an item missing from the order inserts it after its nearest catalog predecessor', () => {
+  const s = parseSettings({ statusline_order: ['state', 'cache', 'sandbox'], state: { enabled: true } }).settings;
+  assert.deepEqual(setEnabled(s, 'cost', true).statusline_order, ['state', 'cache', 'cost', 'sandbox']);
+  const bare = parseSettings({ statusline_order: ['sandbox'] }).settings;
+  assert.deepEqual(setEnabled(bare, 'state', true).statusline_order, ['sandbox', 'state'], 'no predecessor present: appended');
 });

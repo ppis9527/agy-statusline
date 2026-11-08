@@ -54,3 +54,16 @@ test('formatFixed rounds like C printf (ties to even)', () => {
   assert.equal(formatFixed(0, 1), '0.0');
   assert.equal(formatFixed(12.34, 1), '12.3');
 });
+
+test('normalize exposes the fields the cost estimate needs', () => {
+  const v = normalize({
+    conversation_id: 'c-1', model: { id: 'Gemini 3.8 Flash (High)', display_name: 'x' },
+    context_window: { total_output_tokens: 111, current_usage: { input_tokens: 12733, output_tokens: 21, cache_creation_input_tokens: 5, cache_read_input_tokens: 7 } },
+  }, env);
+  assert.equal(v.modelId, 'Gemini 3.8 Flash (High)');
+  assert.equal(v.outTokens, 111);
+  assert.equal(v.curOutTokens, 21);
+  assert.equal(v.hasUsage, true);
+  assert.equal(normalize({ context_window: { current_usage: null } }, env).hasUsage, false);
+  assert.equal(normalize({}, env).cost, null);
+});
