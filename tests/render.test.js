@@ -73,6 +73,8 @@ test('model names are shortened like the sed chain', () => {
   const model = (name) => plain({ model: { display_name: name } }, parseSettings({ statusline_order: ['model'], model: { enabled: true } }).settings)[0];
   assert.equal(model('Gemini 3.8 Flash (High)'), '3.8 Flash (High)');
   assert.equal(model('Gemini 4 Argon'), 'Argon');
+  assert.equal(model('Gemini 4 Hydrogen'), 'Hydrogen');
+  assert.equal(model('Gemini 4 Hydrogen (High)'), 'Hydrogen (High)');
   assert.equal(model('Claude (Opus)'), 'Opus');
   assert.equal(model('Claude Sonnet 5.5'), 'Sonnet 5.5');
 });
