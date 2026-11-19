@@ -39,6 +39,7 @@ function shortModel(name: string): string {
   return name
     .replace(/[Gg]emini [0-9.]+ [Aa]rgon/g, 'Argon')
     .replace(/[Gg]emini [0-9.]+ [Hh]ydrogen/g, 'Hydrogen')
+    .replace(/[Gg]emini [0-9.]+ [Nn]eon/g, 'Neon')
     .replace(/[Gg]emini ([0-9.]+( [Ff]lash))/g, '$1')
     .replace(/^[Cc]laude \(([^)]+)\)/, '$1')
     .replace(/^[Cc]laude /, '');

@@ -75,6 +75,10 @@ test('model names are shortened like the sed chain', () => {
   assert.equal(model('Gemini 4 Argon'), 'Argon');
   assert.equal(model('Gemini 4 Hydrogen'), 'Hydrogen');
   assert.equal(model('Gemini 4 Hydrogen (High)'), 'Hydrogen (High)');
+  assert.equal(model('Gemini 4 Neon'), 'Neon');
+  assert.equal(model('Gemini 4 Neon (Low)'), 'Neon (Low)');
+  assert.equal(model('Gemini 4 Neon (Medium)'), 'Neon (Medium)');
+  assert.equal(model('Gemini 4 Neon (High)'), 'Neon (High)');
   assert.equal(model('Claude (Opus)'), 'Opus');
   assert.equal(model('Claude Sonnet 5.5'), 'Sonnet 5.5');
 });

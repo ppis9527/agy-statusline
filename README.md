@@ -106,6 +106,7 @@ USD per 1M tokens, in the order *input, cache write, cache read, output*. Built-
 
 | `match` | input | cache write | cache read | output | Source |
 |---|---|---|---|---|---|
+| `neon` | 3 | 3.75 | 0.15 | 15 | Google's published Gemini 4 Neon API price |
 | `argon` | 2 | 2 | 0.1 | 10 | given by the maintainer |
 | `flash` | 0.75 | 0.75 | 0.075 | 3.75 | given by the maintainer |
 | `sonnet` | 2 | 2.5 | 0.2 | 10 | Anthropic's published Sonnet 5.5 API price; cache write is 1.25× input |

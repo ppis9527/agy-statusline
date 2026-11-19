@@ -11,6 +11,7 @@ export interface Price {
 
 // input / cache write / cache read / output, per 1M tokens. First match wins.
 export const DEFAULT_PRICES: readonly Price[] = [
+  { match: 'neon', input: 3, cacheWrite: 3.75, cacheRead: 0.15, output: 15 },
   { match: 'argon', input: 2, cacheWrite: 2, cacheRead: 0.1, output: 10 },
   { match: 'flash', input: 0.75, cacheWrite: 0.75, cacheRead: 0.075, output: 3.75 },
   { match: 'sonnet', input: 2, cacheWrite: 2.5, cacheRead: 0.2, output: 10 },
