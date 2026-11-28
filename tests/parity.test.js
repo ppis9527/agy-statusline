@@ -9,6 +9,9 @@
 //
 // Second deliberate difference: the cache item is labelled "Cache:" here and "cache:" in bash;
 // the comparison maps it back.
+//
+// Third deliberate difference: quota bars are separated by a single space here (compact spacing)
+// vs two spaces in bash; the comparison maps it back.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync, execFileSync } from 'node:child_process';
@@ -143,7 +146,7 @@ for (const [name, settings, payload] of CASES) {
       env: { PATH: process.env.PATH, HOME: path.dirname(expected.file), AGY_STATUSLINE_SETTINGS: expected.file },
     });
     assert.equal(r.status, 0);
-    assert.equal(r.stdout.replaceAll('Cache:', 'cache:'), expected.out);
+    assert.equal(r.stdout.replaceAll('Cache:', 'cache:').replaceAll('%\x1b[0m \x1b[97m', '%\x1b[0m  \x1b[97m'), expected.out);
   });
 }
 

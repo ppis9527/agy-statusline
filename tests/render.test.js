@@ -56,7 +56,7 @@ test('wrap auto: quota flows into the second line with | separator instead of fo
   assert.equal(lines.length, 2);
   assert.ok(lines[0].startsWith('╭─ '));
   assert.ok(lines[1].startsWith('╰─ '));
-  assert.ok(lines[1].includes('Cache: 90% | Sandbox: ON | 3p5h ▰▰▰▰▱ 70%  3pwk ▰▰▰▱▱ 66%'));
+  assert.ok(lines[1].includes('Cache: 90% | Sandbox: ON | 3p5h ▰▰▰▰▱ 70% 3pwk ▰▰▰▱▱ 66%'));
 });
 
 test('state glyphs and labels', () => {
@@ -125,7 +125,7 @@ test('quota bars: order, labels, fill and inverted thresholds (quota alone is no
     terminal_width: 300,
   };
   const lines = plain(q, parseSettings({ statusline_order: ['usage'], usage: { enabled: true } }).settings);
-  assert.deepEqual(lines, ['3p5h ▰▰▰▰▱ 70%  3pwk ▰▰▰▱▱ 66%  Argon ▰▰▰▰▱ 77%  5h ▰▰▰▰▰ 96%  wk ▰▰▰▰▰ 93%']);
+  assert.deepEqual(lines, ['3p5h ▰▰▰▰▱ 70% 3pwk ▰▰▰▱▱ 66% Argon ▰▰▰▰▱ 77% 5h ▰▰▰▰▰ 96% wk ▰▰▰▰▰ 93%']);
   const raw = renderStatusline(normalize({ quota: { 'gemini-5h': { remaining_fraction: 0.15 }, 'gemini-weekly': { remaining_fraction: 0.35 } } }, env),
     parseSettings({ statusline_order: ['usage'], usage: { enabled: true } }).settings);
   assert.ok(raw.includes('\x1b[31m15%'), 'under 20 is red');
@@ -148,7 +148,7 @@ test('quota_reset_time appends countdown timer to quota bars when enabled', () =
     quota_reset_time: { enabled: true },
   }).settings;
   const lines = plain(q, settings);
-  assert.deepEqual(lines, ['3p5h ▰▰▰▰▱ 70% (4h)  3pwk ▰▰▰▱▱ 66% (3D)  5h ▰▰▰▰▰ 95% (30m)  wk ▰▰▱▱▱ 35% (1m)']);
+  assert.deepEqual(lines, ['3p5h ▰▰▰▰▱ 70% (4h) 3pwk ▰▰▰▱▱ 66% (3D) 5h ▰▰▰▰▰ 95% (30m) wk ▰▰▱▱▱ 35% (1m)']);
 
   const coloredSettings = setColor(settings, 'quota_reset_time', 'YELLOW');
   const raw = renderStatusline(normalize(q, env), coloredSettings);
