@@ -64,11 +64,11 @@ const SAMPLE: AgyPayload = {
   subagent_count: 1,
   sandbox: { enabled: true },
   quota: {
-    '3p-5h': { remaining_fraction: 0.7 },
-    '3p-weekly': { remaining_fraction: 0.66 },
-    'gemini-5h': { remaining_fraction: 0.95 },
-    'gemini-weekly': { remaining_fraction: 0.35 },
-    'gemini-argon-wtu-weekly': { remaining_fraction: 0.15 },
+    '3p-5h': { remaining_fraction: 0.7, reset_in_seconds: 14400 },
+    '3p-weekly': { remaining_fraction: 0.66, reset_in_seconds: 259200 },
+    'gemini-5h': { remaining_fraction: 0.95, reset_in_seconds: 3600 },
+    'gemini-weekly': { remaining_fraction: 0.35, reset_in_seconds: 432000 },
+    'gemini-argon-wtu-weekly': { remaining_fraction: 0.15, reset_in_seconds: 518400 },
   },
 };
 

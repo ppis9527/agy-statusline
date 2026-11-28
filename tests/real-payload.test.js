@@ -24,8 +24,8 @@ test('a real startup payload renders', () => {
   const lines = stripAnsi(renderStatusline(normalize(payload, { HOME: '/home/user' }), defaultSettings())).trimEnd().split('\n');
   assert.equal(lines.length, 2);
   assert.match(lines[0], /initializing/);
-  assert.match(lines[0], /3p5h ▰▰▰▰▰ 100%  3pwk ▰▰▰▰▱ 76%/);
-  assert.match(lines[1], /Argon ▰▰▰▰▰ 96%  5h ▰▰▰▰▰ 100%  wk ▰▰▰▰▰ 94%/);
+  assert.match(lines[0], /3p5h ▰▰▰▰▰ 100% \(4h\)/);
+  assert.match(lines[1], /3pwk ▰▰▰▰▱ 76% \(4D\)  Argon ▰▰▰▰▰ 96% \(6D\)  5h ▰▰▰▰▰ 100% \(2h\)  wk ▰▰▰▰▰ 94% \(5D\)/);
 });
 
 test('the real payload has no cost or prompt-cache expiry fields', () => {

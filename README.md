@@ -140,9 +140,10 @@ The mode is stored as `"wrap": {"mode": "auto"}`.
 
 ### Items
 
-`state`, `cwd`, `vcs`, `tasks`, `subagents`, `version`, `model`, `context`, `artifacts`, `cache`, `cost`, `session_id`, `conversation_id`, `transcript_path`, `product`, `workspace`, `plan_tier`, `usage`, `email`, `agent`, `exceeds_200k_tokens`, `pending_input_count`, `tool_confirmation_pending`, `sandbox`.
+`state`, `cwd`, `vcs`, `tasks`, `subagents`, `version`, `model`, `context`, `artifacts`, `cache`, `cost`, `session_id`, `conversation_id`, `transcript_path`, `product`, `workspace`, `plan_tier`, `usage`, `quota_reset_time`, `email`, `agent`, `exceeds_200k_tokens`, `pending_input_count`, `tool_confirmation_pending`, `sandbox`.
 
 - `context` and `usage` use threshold colors (green, yellow, red) and have no `color` setting.
+- `quota_reset_time` appends countdown reset timers (e.g. `(4h)`, `(3D)`) to the quota bars when enabled. Defaults to on, default color `GRAY`.
 - `vcs_dirty` is a color-only entry: the color of `vcs` when the working tree is dirty.
 - `usage` is the quota line (`3p5h`, `3pwk`, `Argon`, `5h`, `wk`). It is always printed last, whatever its position.
 - Colors: `RED GREEN YELLOW BLUE MAGENTA CYAN GRAY WHITE BOLD_GREEN BOLD_YELLOW BOLD_CYAN BOLD_MAGENTA`, or `0`-`255`.

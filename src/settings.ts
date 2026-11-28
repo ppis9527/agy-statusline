@@ -32,6 +32,7 @@ export const ITEMS: readonly ItemSpec[] = [
   { key: 'workspace', defaultColor: 'CYAN', defaultEnabled: false },
   { key: 'plan_tier', defaultColor: 'CYAN', defaultEnabled: false },
   { key: 'usage', defaultColor: 'CYAN', defaultEnabled: true, fixedColor: true },
+  { key: 'quota_reset_time', defaultColor: 'GRAY', defaultEnabled: true },
   { key: 'email', defaultColor: 'CYAN', defaultEnabled: false },
   { key: 'agent', defaultColor: 'CYAN', defaultEnabled: true },
   { key: 'exceeds_200k_tokens', defaultColor: 'RED', defaultEnabled: false },

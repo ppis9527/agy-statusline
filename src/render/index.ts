@@ -1,11 +1,11 @@
 import type { View } from '../payload.js';
-import { enabledItems, getWrapMode, type Settings } from '../settings.js';
-import { GRAY, RESET } from './colors.js';
+import { enabledItems, getWrapMode, itemColor, type Settings } from '../settings.js';
+import { GRAY, RESET, resolveColor } from './colors.js';
 import { quotaBars, RENDERERS } from './items.js';
 import { truncateToWidth, visibleWidth } from './width.js';
 
 const SEPARATOR = `${GRAY} | ${RESET}`;
-const QUOTA_SEPARATOR = '  ';
+const QUOTA_SEPARATOR = ' ';
 const PREFIX_WIDTH = 3; // "╭─ "
 
 const join = (items: string[]): string => items.join(SEPARATOR);
@@ -90,7 +90,10 @@ export function renderStatusline(view: View, settings: Settings): string {
     if (key === 'model') modelIndex = items.length;
     items.push(text);
   }
-  const quota = keys.includes('usage') ? quotaBars(view) : null;
+  const showUsage = keys.includes('usage');
+  const showReset = keys.includes('quota_reset_time');
+  const resetColor = resolveColor(itemColor(settings, 'quota_reset_time')) ?? GRAY;
+  const quota = showUsage ? quotaBars(view, showReset, resetColor) : null;
   const lines = getWrapMode(settings) === 'agy'
     ? layoutAgy(items, modelIndex, quota, view.cols)
     : layoutAuto(items, quota, view.cols);

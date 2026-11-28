@@ -10,12 +10,24 @@ export interface Vcs {
   dirty: boolean;
 }
 
+export interface QuotaWindow {
+  remainingFraction: number | null;
+  resetInSeconds: number | null;
+}
+
 export interface Quota {
   p3Hour5: number | null;
   p3Weekly: number | null;
   geminiHour5: number | null;
   geminiWeekly: number | null;
   argon: number | null;
+  windows?: {
+    p3Hour5: QuotaWindow;
+    p3Weekly: QuotaWindow;
+    geminiHour5: QuotaWindow;
+    geminiWeekly: QuotaWindow;
+    argon: QuotaWindow;
+  };
 }
 
 /** Everything the renderer needs, flat, typed, and safe to print. */
@@ -94,6 +106,12 @@ const count = (explicit: unknown, list: unknown): number =>
 
 export function normalize(raw: AgyPayload, env: NodeJS.ProcessEnv): View {
   const fraction = (key: string): number | null => nullableNum(dig(raw, 'quota', key, 'remaining_fraction'));
+  const windowData = (key: string): QuotaWindow => ({
+    remainingFraction: nullableNum(dig(raw, 'quota', key, 'remaining_fraction')),
+    resetInSeconds: nullableNum(dig(raw, 'quota', key, 'reset_in_seconds')),
+  });
+  const argonKey = (['gemini-argon-wtu-weekly', 'argon-weekly', 'argon'] as const)
+    .find((k) => dig(raw, 'quota', k, 'remaining_fraction') !== undefined) ?? 'argon';
   const width = num(raw.terminal_width, 80);
 
   return {
@@ -133,6 +151,24 @@ export function normalize(raw: AgyPayload, env: NodeJS.ProcessEnv): View {
         dig(raw, 'quota', 'argon-weekly', 'remaining_fraction'),
         dig(raw, 'quota', 'argon', 'remaining_fraction'),
       )),
+      windows: {
+        p3Hour5: windowData('3p-5h'),
+        p3Weekly: windowData('3p-weekly'),
+        geminiHour5: windowData('gemini-5h'),
+        geminiWeekly: windowData('gemini-weekly'),
+        argon: {
+          remainingFraction: nullableNum(first(
+            dig(raw, 'quota', 'gemini-argon-wtu-weekly', 'remaining_fraction'),
+            dig(raw, 'quota', 'argon-weekly', 'remaining_fraction'),
+            dig(raw, 'quota', 'argon', 'remaining_fraction'),
+          )),
+          resetInSeconds: nullableNum(first(
+            dig(raw, 'quota', 'gemini-argon-wtu-weekly', 'reset_in_seconds'),
+            dig(raw, 'quota', 'argon-weekly', 'reset_in_seconds'),
+            dig(raw, 'quota', 'argon', 'reset_in_seconds'),
+          )),
+        },
+      },
     },
     exceeds200k: raw.exceeds_200k_tokens === true,
     state: text(first(raw.agent_state)) || 'idle',

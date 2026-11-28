@@ -132,6 +132,29 @@ test('quota bars: order, labels, fill and inverted thresholds (quota alone is no
   assert.ok(raw.includes('\x1b[33m35%'), 'under 40 is yellow');
 });
 
+test('quota_reset_time appends countdown timer to quota bars when enabled', () => {
+  const q = {
+    quota: {
+      '3p-5h': { remaining_fraction: 0.7, reset_in_seconds: 14400 }, // 4h
+      '3p-weekly': { remaining_fraction: 0.66, reset_in_seconds: 259200 }, // 3D
+      'gemini-5h': { remaining_fraction: 0.95, reset_in_seconds: 1800 }, // 30m
+      'gemini-weekly': { remaining_fraction: 0.35, reset_in_seconds: 90 }, // 1m
+    },
+    terminal_width: 300,
+  };
+  const settings = parseSettings({
+    statusline_order: ['usage', 'quota_reset_time'],
+    usage: { enabled: true },
+    quota_reset_time: { enabled: true },
+  }).settings;
+  const lines = plain(q, settings);
+  assert.deepEqual(lines, ['3p5h ▰▰▰▰▱ 70% (4h)  3pwk ▰▰▰▱▱ 66% (3D)  5h ▰▰▰▰▰ 95% (30m)  wk ▰▰▱▱▱ 35% (1m)']);
+
+  const coloredSettings = setColor(settings, 'quota_reset_time', 'YELLOW');
+  const raw = renderStatusline(normalize(q, env), coloredSettings);
+  assert.ok(raw.includes('\x1b[33m(4h)\x1b[0m'), 'custom color applies to reset time countdown');
+});
+
 test('item color setting is applied to the value, labels stay white', () => {
   const s = setColor(parseSettings({ statusline_order: ['tasks'], tasks: { enabled: true } }).settings, 'tasks', 'RED');
   const raw = renderStatusline(normalize({ task_count: 3 }, env), s);

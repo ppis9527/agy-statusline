@@ -15,9 +15,9 @@ test('default settings reproduce the current agy line-up', () => {
   const s = defaultSettings();
   assert.deepEqual(enabledItems(s), [
     'state', 'cwd', 'vcs', 'tasks', 'subagents', 'version', 'model',
-    'context', 'artifacts', 'cache', 'usage', 'agent', 'sandbox',
+    'context', 'artifacts', 'cache', 'usage', 'quota_reset_time', 'agent', 'sandbox',
   ]);
-  assert.equal(s.statusline_order.length, 24);
+  assert.equal(s.statusline_order.length, 25);
 });
 
 test('an empty settings object falls back to the defaults instead of hiding every item', () => {
@@ -154,8 +154,21 @@ test('cost is an item, off by default, between cache and session_id', () => {
   assert.equal(enabledItems(defaultSettings()).includes('cost'), false);
   const order = defaultSettings().statusline_order;
   assert.equal(order.indexOf('cost'), order.indexOf('cache') + 1);
-  assert.equal(order.length, 24);
+  assert.equal(order.length, 25);
   assert.ok(enabledItems(setEnabled(defaultSettings(), 'cost', true)).includes('cost'));
+});
+
+test('quota_reset_time is an item, on by default, default color GRAY, between usage and email', () => {
+  const defaults = defaultSettings();
+  assert.equal(enabledItems(defaults).includes('quota_reset_time'), true);
+  const order = defaults.statusline_order;
+  assert.equal(order.indexOf('quota_reset_time'), order.indexOf('usage') + 1);
+  assert.equal(order.indexOf('email'), order.indexOf('quota_reset_time') + 1);
+  assert.equal(itemColor(defaults, 'quota_reset_time'), 'GRAY');
+  const disabled = setEnabled(defaults, 'quota_reset_time', false);
+  assert.equal(enabledItems(disabled).includes('quota_reset_time'), false);
+  const colored = setColor(defaults, 'quota_reset_time', 'YELLOW');
+  assert.equal(itemColor(colored, 'quota_reset_time'), 'YELLOW');
 });
 
 test('prices: defaults, overrides, upsert/remove/reset, and malformed input', async () => {

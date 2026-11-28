@@ -113,22 +113,47 @@ export const RENDERERS: Record<string, Renderer> = {
   exceeds_200k_tokens: (ctx, key) => ctx.view.exceeds200k ? paint(color(ctx, key), '>200k') : null,
 };
 
-function quotaBar(name: string, fraction: number): string {
+function quotaBar(name: string, fraction: number, resetText?: string | null, resetColor?: string): string {
   const percent = Number(formatFixed(fraction * 100, 0));
   const percentColor = percent < 20 ? RED : percent < 40 ? YELLOW : GREEN;
   const barColor = name.includes('3p') ? BLUE : /argon/i.test(name) ? CYAN : MAGENTA;
   const filled = Math.min(5, Math.max(0, Math.floor((Math.trunc(percent) + 10) / 20)));
-  return `${paint(WHITE, name)} ${paint(barColor, '▰'.repeat(filled) + '▱'.repeat(5 - filled))} ${paint(percentColor, `${percent}%`)}`;
+  const bar = `${paint(WHITE, name)} ${paint(barColor, '▰'.repeat(filled) + '▱'.repeat(5 - filled))} ${paint(percentColor, `${percent}%`)}`;
+  return resetText ? `${bar} ${paint(resetColor ?? GRAY, `(${resetText})`)}` : bar;
+}
+
+export function formatResetCountdown(seconds: number | null): string | null {
+  if (seconds === null || !Number.isFinite(seconds) || seconds <= 0) return null;
+  const days = Math.floor(seconds / 86400);
+  if (days >= 1) {
+    return `${days}D`;
+  }
+  const hours = Math.floor(seconds / 3600);
+  if (hours >= 1) {
+    return `${hours}h`;
+  }
+  const mins = Math.max(1, Math.floor(seconds / 60));
+  return `${mins}m`;
 }
 
 /** The quota bars in display order (3p, Argon, Gemini), or a single "Usage" bar when the payload has none. */
-export function quotaBars({ quota, remainingQuotaPct }: View): string[] {
-  const bars = ([
-    ['3p5h', quota.p3Hour5], ['3pwk', quota.p3Weekly],
-    ['Argon', quota.argon],
-    ['5h', quota.geminiHour5], ['wk', quota.geminiWeekly],
-  ] as Array<[string, number | null]>).flatMap(([name, fraction]) => (fraction === null ? [] : [quotaBar(name, fraction)]));
+export function quotaBars(view: View, resetTimeEnabled = false, resetColor?: string): string[] {
+  const { quota, remainingQuotaPct } = view;
+  const windows = quota.windows;
+  const list: Array<[string, number | null, number | null]> = [
+    ['3p5h', quota.p3Hour5, windows?.p3Hour5?.resetInSeconds ?? null],
+    ['3pwk', quota.p3Weekly, windows?.p3Weekly?.resetInSeconds ?? null],
+    ['Argon', quota.argon, windows?.argon?.resetInSeconds ?? null],
+    ['5h', quota.geminiHour5, windows?.geminiHour5?.resetInSeconds ?? null],
+    ['wk', quota.geminiWeekly, windows?.geminiWeekly?.resetInSeconds ?? null],
+  ];
+  const bars = list.flatMap(([name, fraction, resetSec]) => {
+    if (fraction === null) return [];
+    const resetText = resetTimeEnabled ? formatResetCountdown(resetSec) : null;
+    return [quotaBar(name, fraction, resetText, resetColor)];
+  });
   return bars.length > 0 ? bars : [quotaBar('Usage', remainingQuotaPct / 100)];
 }
 
-export const quotaLine = (view: View): string => quotaBars(view).join('  ');
+export const quotaLine = (view: View, resetTimeEnabled = false, resetColor?: string): string =>
+  quotaBars(view, resetTimeEnabled, resetColor).join(' ');

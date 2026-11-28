@@ -67,3 +67,16 @@ test('normalize exposes the fields the cost estimate needs', () => {
   assert.equal(normalize({ context_window: { current_usage: null } }, env).hasUsage, false);
   assert.equal(normalize({}, env).cost, null);
 });
+
+test('normalize extracts quota reset_in_seconds per window', () => {
+  const v = normalize({
+    quota: {
+      '3p-5h': { remaining_fraction: 0.8, reset_in_seconds: 1800 },
+      'gemini-weekly': { remaining_fraction: 0.5, reset_in_seconds: 172800 },
+    },
+  }, env);
+  assert.equal(v.quota.windows?.p3Hour5.resetInSeconds, 1800);
+  assert.equal(v.quota.windows?.p3Hour5.remainingFraction, 0.8);
+  assert.equal(v.quota.windows?.geminiWeekly.resetInSeconds, 172800);
+  assert.equal(v.quota.windows?.geminiHour5.resetInSeconds, null);
+});
