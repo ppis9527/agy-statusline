@@ -5,10 +5,12 @@ import { DEFAULT_PRICES, pickPrice, callCost, advance, formatCost } from '../dis
 const flash = DEFAULT_PRICES.find((p) => p.match === 'flash');
 const usage = (o = {}) => ({ input: 12440, cacheWrite: 0, cacheRead: 0, callOutput: 66, totalOutput: 66, ...o });
 
-test('default prices are the five given models, in input / cache write / cache read / output order', () => {
+test('default prices are the seven given models, in input / cache write / cache read / output order', () => {
   const by = Object.fromEntries(DEFAULT_PRICES.map((p) => [p.match, [p.input, p.cacheWrite, p.cacheRead, p.output]]));
   assert.deepEqual(by.neon, [3, 3.75, 0.15, 15]);
-  assert.deepEqual(by.argon, [2, 2, 0.1, 10]);
+  assert.deepEqual(by.carbon, [2, 2, 0.1, 10]);
+  assert.deepEqual(by.argon, [4, 4, 0.2, 20]);
+  assert.deepEqual(by.hydrogen, [1.5, 1.5, 0.075, 7.5]);
   assert.deepEqual(by.flash, [0.75, 0.75, 0.075, 3.75]);
   assert.deepEqual(by.sonnet, [2, 2.5, 0.2, 10]);
   assert.deepEqual(by.opus, [4, 5, 0.2, 20]);
@@ -18,6 +20,8 @@ test('pickPrice matches the model name case-insensitively, first match wins', ()
   assert.equal(pickPrice(DEFAULT_PRICES, 'Gemini 4 Neon')?.match, 'neon');
   assert.equal(pickPrice(DEFAULT_PRICES, 'Gemini 4 Neon (Low)')?.match, 'neon');
   assert.equal(pickPrice(DEFAULT_PRICES, 'gemini-4-neon')?.match, 'neon');
+  assert.equal(pickPrice(DEFAULT_PRICES, 'Gemini 4 Carbon')?.match, 'carbon');
+  assert.equal(pickPrice(DEFAULT_PRICES, 'Gemini 4 Hydrogen')?.match, 'hydrogen');
   assert.equal(pickPrice(DEFAULT_PRICES, 'Gemini 3.8 Flash (High)')?.match, 'flash');
   assert.equal(pickPrice(DEFAULT_PRICES, 'Gemini 4 Argon')?.match, 'argon');
   assert.equal(pickPrice(DEFAULT_PRICES, 'Claude Sonnet 5.5 (Thinking)')?.match, 'sonnet');
